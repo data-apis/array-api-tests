@@ -2121,8 +2121,9 @@ reflected_operator_cases = (
 
 
 def assert_reflected_values(method, out, expected):
-    if out.dtype in dh.all_float_dtypes:
-        # Scalar and array kernels can round floating-point results differently.
+    if method == "__rtruediv__" or (method == "__rmul__" and out.dtype in dh.complex_dtypes):
+        # Division may multiply by a reciprocal, and complex multiplication may
+        # fuse operations in a different order when its operands are swapped.
         ph.assert_shape(method, out_shape=out.shape, expected=expected.shape)
         tol = 8 * xp.finfo(out.dtype).eps
         error = xp.abs(out - expected)
