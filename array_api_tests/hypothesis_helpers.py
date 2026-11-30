@@ -463,20 +463,13 @@ def array_and_py_scalar(draw, dtypes, **kwds):
         scalar_dtype = draw(sampled_from([xp.int32, dtype]))
     scalar_var = draw(from_dtype(scalar_dtype, **(full_range | finite | kwds)))
 
-    # draw the array.
-    # XXX artificially limit the range of values for floats, otherwise value testing is flaky
-    elements={}
+    # Limit float arrays to avoid flaky value checks. Other dtypes keep
+    # their usual array bounds unless the caller supplies explicit ones.
+    elements = kwds
     if dtype in dh.real_float_dtypes:
-        elements = {
-            **finite,
-            'min_value': kwds.get('min_value', 1.0 / (2<<5)),
-            'max_value': kwds.get('max_value', 2<<5)
-        }
+        elements = finite | dict(min_value=1 / 64, max_value=64) | kwds
     elif dtype in dh.int_dtypes:
-        elements = {
-            'min_value': kwds.get('min_value', None),
-            'max_value': kwds.get('max_value', None)
-        }
+        elements = full_range | kwds
     array_var = draw(arrays(dtype, shape=shapes(min_dims=1), elements=elements))
 
     if draw(booleans()):
