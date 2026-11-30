@@ -605,11 +605,16 @@ def array_and_py_scalar(draw, dtypes, **kwds):
         scalar_strategy = sampled_from([xp.int32, dtype])
     else:
         scalar_strategy = just(dtype)
-    scalar_var = draw(scalars(scalar_strategy, finite=True, **kwds))
+    bounds = {key: kwds[key] for key in ("min_value", "max_value") if key in kwds}
+    if dtype in dh.complex_dtypes and bounds:
+        # For complex inputs the bounds apply to each component, as in arrays().
+        scalar_var = draw(from_dtype(dtype, allow_nan=False, allow_infinity=False, **kwds))
+    else:
+        scalar_var = draw(scalars(scalar_strategy, finite=True, **kwds))
 
     # draw the array.
     # XXX artificially limit the range of values for floats, otherwise value testing is flaky
-    elements={}
+    elements = bounds
     if dtype in dh.real_float_dtypes:
         elements = {
             'allow_nan': False,

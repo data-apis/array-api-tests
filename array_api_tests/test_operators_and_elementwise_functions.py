@@ -2120,48 +2120,41 @@ reflected_operator_cases = (
 )
 
 
-def make_reflected_scalar_params():
-    for method, func_name, op, dtypes in reflected_operator_cases:
-        for dtype in dtypes:
-            if isinstance(dtype, xp._UndefinedStub):
-                continue
-            yield pytest.param(
-                method, func_name, op, dtype,
-                id=f"{method}-{dh.dtype_to_name[dtype]}",
-            )
+def assert_reflected_values(method, out, expected):
+    if out.dtype in dh.all_float_dtypes:
+        # Scalar and array kernels can round floating-point results differently.
+        ph.assert_shape(method, out_shape=out.shape, expected=expected.shape)
+        tol = 8 * xp.finfo(out.dtype).eps
+        error = xp.abs(out - expected)
+        assert xp.all(error <= (xp.abs(expected) + 1) * tol), (
+            f"{out=}, but should be close to {expected} [{method}()]"
+        )
+    else:
+        ph.assert_array_elements(method, out=out, expected=expected)
 
 
-# XXX: this test is parametrized over lists of dtypes not dtype strategies.
-# Therefore adding `--max-examples` to the test run does not improve coverage.
 @pytest.mark.parametrize(
-    "method, func_name, op, dtype", list(make_reflected_scalar_params())
+    "method, func_name, op, dtypes",
+    [pytest.param(*case, id=case[0]) for case in reflected_operator_cases],
 )
 @given(data=st.data())
-def test_reflected_scalar_operator(method, func_name, op, dtype, data):
-    # Small positive values avoid division by zero, invalid powers, and overflow.
-    if dtype == xp.bool:
-        elements = st.booleans()
-    else:
-        elements = st.integers(1, 3).map(dh.get_scalar_type(dtype))
-    scalar_strategy = elements
-    if func_name == "subtract" and dtype in dh.uint_dtypes:
-        scalar_strategy = st.integers(3, 7)
-    scalar = data.draw(scalar_strategy, label="scalar")
-    x = data.draw(
-        hh.arrays(
-            dtype=dtype, shape=hh.shapes(min_dims=1, min_side=1), elements=elements
-        ),
-        label="x",
+def test_reflected_scalar_operator(method, func_name, op, dtypes, data):
+    scalar, x = data.draw(
+        hh.array_and_py_scalar(dtypes, min_value=1, max_value=3), label="operands"
     )
+    if not dh.is_scalar(scalar):
+        scalar, x = x, scalar
+    if func_name == "subtract" and x.dtype in dh.uint_dtypes:
+        assume(xp.all(x <= scalar))  # unsigned underflow is unspecified
     op_sym = dh.binary_op_to_symbol[func_to_op[func_name]]
     repro_snippet = ph.format_snippet(f"{scalar!r} {op_sym} {x!r}  # {method}")
     try:
         out = op(scalar, x)
-        expected = getattr(xp, func_name)(xp.asarray(scalar, dtype=dtype), x)
+        expected = getattr(xp, func_name)(xp.asarray(scalar, dtype=x.dtype), x)
 
-        ph.assert_dtype(method, in_dtype=dtype, out_dtype=out.dtype)
+        ph.assert_dtype(method, in_dtype=x.dtype, out_dtype=out.dtype)
         ph.assert_result_shape(method, in_shapes=[x.shape], out_shape=out.shape)
-        ph.assert_array_elements(method, out=out, expected=expected)
+        assert_reflected_values(method, out, expected)
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
@@ -2174,40 +2167,15 @@ def test_reflected_scalar_operator(method, func_name, op, dtype, data):
         for method, func_name, _, dtypes in reflected_operator_cases
     ],
 )
-@pytest.mark.parametrize(
-    "left_shape, right_shape",
-    [
-        pytest.param((), (), id="0d"),
-        pytest.param((), (2,), id="0d-left"),
-        pytest.param((2,), (), id="0d-right"),
-        pytest.param((2,), (2,), id="same-shape"),
-        pytest.param((2, 1), (1, 3), id="broadcast"),
-    ],
-)
-@given(data=st.data())
-def test_reflected_array_operator(method, func_name, dtypes, left_shape, right_shape, data):
-    dtype = data.draw(
-        st.sampled_from([d for d in dtypes if not isinstance(d, xp._UndefinedStub)]),
-        label="dtype",
-    )
-    # Small positive values avoid division by zero, invalid powers, and overflow.
-    if dtype == xp.bool:
-        elements = st.booleans()
-    elif dtype in dh.complex_dtypes:
-        elements = st.builds(complex, st.integers(1, 3), st.integers(1, 3))
-    else:
-        elements = st.integers(1, 3).map(dh.get_scalar_type(dtype))
-    left_elements = elements
+@given(dtype=hh.all_dtypes, shapes=hh.two_mutually_broadcastable_shapes, data=st.data())
+def test_reflected_array_operator(method, func_name, dtypes, dtype, shapes, data):
+    assume(dtype in dtypes)
+    # Keep powers and shifts in range, and divisors nonzero.
+    elements = {"min_value": 1, "max_value": 3}
+    x1 = data.draw(hh.arrays(dtype, shape=shapes[0], elements=elements), label="x1")
+    x2 = data.draw(hh.arrays(dtype, shape=shapes[1], elements=elements), label="x2")
     if func_name == "subtract" and dtype in dh.uint_dtypes:
-        left_elements = st.integers(3, 7)
-    x1 = data.draw(
-        hh.arrays_no_scalars(dtype=dtype, shape=left_shape, elements=left_elements),
-        label="x1",
-    )
-    x2 = data.draw(
-        hh.arrays_no_scalars(dtype=dtype, shape=right_shape, elements=elements),
-        label="x2",
-    )
+        assume(xp.all(x1 >= x2))  # unsigned underflow is unspecified
     op_name = func_to_op[func_name]
     repro_snippet = ph.format_snippet(
         f"x1 = {x1!r}\nx2 = {x2!r}\nx2.{method}(x1)  # x1.{op_name}(x2)"
@@ -2220,7 +2188,7 @@ def test_reflected_array_operator(method, func_name, dtypes, left_shape, right_s
             method, in_dtype=dtype, out_dtype=out.dtype, expected=expected.dtype
         )
         ph.assert_result_shape(method, in_shapes=[x1.shape, x2.shape], out_shape=out.shape)
-        ph.assert_array_elements(method, out=out, expected=expected)
+        assert_reflected_values(method, out, expected)
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
