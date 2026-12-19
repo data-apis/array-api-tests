@@ -460,7 +460,8 @@ def array_and_py_scalar(draw, dtypes, **kwds):
     # For floating-point arrays, the scalar can be an int or a float.
     scalar_dtype = dtype
     if dtype in dh.real_float_dtypes:
-        scalar_dtype = draw(sampled_from([xp.int32, dtype]))
+        int_dtype = xp.int32 if xp.int32 in dh.int_dtypes else dh.default_int
+        scalar_dtype = draw(sampled_from([int_dtype, dtype]))
     scalar_var = draw(from_dtype(scalar_dtype, **(full_range | finite | kwds)))
 
     # Limit float arrays to avoid flaky value checks. Other dtypes keep
