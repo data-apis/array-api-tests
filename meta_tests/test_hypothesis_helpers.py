@@ -72,7 +72,7 @@ def test_two_mutual_arrays(x1, x2):
     assert (x1.dtype, x2.dtype) in dh.promotion_table.keys()
 
 
-@pytest.mark.parametrize("dtype", dh.uint_dtypes + dh.complex_dtypes)
+@pytest.mark.parametrize("dtype", dh.uint_dtypes + dh.all_float_dtypes)
 @given(data=st.data())
 def test_array_and_py_scalar_bounds(dtype, data):
     x, scalar = data.draw(hh.array_and_py_scalar([dtype], min_value=2, max_value=2), label="pair")
