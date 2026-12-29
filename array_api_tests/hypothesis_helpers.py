@@ -613,12 +613,11 @@ def array_and_py_scalar(draw, dtypes, **kwds):
     """Draw a pair: (array, scalar) or (scalar, array)."""
     dtype = draw(sampled_from(dtypes))
 
-    # draw the scalar: for float arrays, draw a float or an int
+    # For floating-point arrays, the scalar can be an int or a float.
+    scalar_dtype = dtype
     if dtype in dh.real_float_dtypes:
-        scalar_strategy = sampled_from([xp.int32, dtype])
-    else:
-        scalar_strategy = just(dtype)
-    scalar_var = draw(scalars(scalar_strategy, finite=True, **kwds))
+        scalar_dtype = draw(sampled_from([xp.int32, dtype]))
+    scalar_var = draw(from_dtype(scalar_dtype, **(full_range | finite | kwds)))
 
     # draw the array.
     # XXX artificially limit the range of values for floats, otherwise value testing is flaky
