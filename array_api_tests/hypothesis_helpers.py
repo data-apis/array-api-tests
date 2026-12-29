@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import re
 from contextlib import contextmanager
-from functools import wraps
+from functools import WRAPPER_ASSIGNMENTS, wraps
 import math
 import struct
 from typing import Any, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Union
@@ -31,9 +31,23 @@ def _float32ify(n: Union[int, float]) -> float:
     return struct.unpack("!f", struct.pack("!f", n))[0]
 
 
-@wraps(xps.from_dtype)
+@wraps(
+    xps.from_dtype,
+    assigned=tuple(attr for attr in WRAPPER_ASSIGNMENTS if attr != "__doc__"),
+)
 def from_dtype(dtype, **kwargs) -> SearchStrategy[Scalar]:
-    """xps.from_dtype() without the crazy large numbers."""
+    """Generate Python scalars for a concrete dtype.
+
+    By default, each numeric bound keeps the sign of the dtype limit and
+    has roughly the square root of its magnitude. For example, int8 defaults
+    to [-11, 11]. Passing min_value=None restores the lower limit of -128
+    while leaving the upper bound at 11. Pass both min_value=None and
+    max_value=None for the full range. To exclude NaNs and infinities,
+    also pass allow_nan=False and allow_infinity=False.
+
+    For complex dtypes, the bounds apply independently to the real and
+    imaginary components.
+    """
     if dtype == xp.bool:
         return xps.from_dtype(dtype, **kwargs)
 
