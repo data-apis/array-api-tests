@@ -31,6 +31,10 @@ def _float32ify(n: Union[int, float]) -> float:
     return struct.unpack("!f", struct.pack("!f", n))[0]
 
 
+full_range = dict(min_value=None, max_value=None)
+finite = dict(allow_nan=False, allow_infinity=False)
+
+
 @wraps(
     xps.from_dtype,
     assigned=tuple(attr for attr in WRAPPER_ASSIGNMENTS if attr != "__doc__"),
