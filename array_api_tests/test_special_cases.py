@@ -1151,7 +1151,7 @@ def parse_binary_case(case_str: str) -> BinaryCase:
             shared_from_dtype = lambda d, **kw: st.shared(
                 hh.from_dtype(d, **(hh.full_range | kw)), key=cond_str
             )
-            input_wrapper = lambda i: -i if other_sign == "-" else noop
+            input_wrapper = operator.neg if other_sign == "-" else noop
             if other_no == "1":
 
                 def partial_cond(i1: float, i2: float) -> bool:
