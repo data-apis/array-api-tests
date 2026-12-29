@@ -10,7 +10,7 @@ from typing import Any, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Un
 
 from hypothesis import assume, reject
 from hypothesis.strategies import (SearchStrategy, booleans, composite, floats,
-                                   integers, complex_numbers, just, lists, none, one_of,
+                                   integers, just, lists, none, one_of,
                                    sampled_from, shared, builds, nothing, permutations)
 
 from . import _array_module as xp, api_version
@@ -470,41 +470,6 @@ numeric_arrays = arrays(
     dtype=shared(floating_dtypes, key='dtypes'),
     shape=shared(xps.array_shapes(), key='shapes'),
 )
-
-@composite
-def scalars(draw, dtypes, finite=False, **kwds):
-    """
-    Strategy to generate a scalar that matches a dtype strategy
-
-    dtypes should be one of the shared_* dtypes strategies.
-    """
-    dtype = draw(dtypes)
-    if dh.is_int_dtype(dtype):
-        m, M = dh.dtype_ranges[dtype]
-        min_value = kwds.get('min_value', m)
-        max_value = kwds.get('max_value', M)
-        return draw(integers(min_value, max_value))
-
-    elif dtype == bool_dtype:
-        return draw(booleans())
-
-    elif dtype in dh.real_float_dtypes:
-        f_kwds = dict(allow_nan=False, allow_infinity=False) if finite else dict()
-        width = dh.dtype_nbits[dtype]    # 32 or 64
-        return draw(floats(width=width, **f_kwds, **kwds))
-
-    elif dtype in dh.complex_dtypes:
-        f_kwds = dict(allow_nan=False, allow_infinity=False) if finite else dict()
-        width = dh.dtype_nbits[dtype]    # 64 or 128
-        return draw(complex_numbers(width=width, **f_kwds, **kwds))
-
-    else:
-        raise ValueError(f"Unrecognized dtype {dtype}")
-
-@composite
-def array_scalars(draw, dtypes):
-    dtype = draw(dtypes)
-    return full((), draw(scalars(just(dtype))), dtype=dtype)
 
 @composite
 def python_integer_indices(draw, sizes):
