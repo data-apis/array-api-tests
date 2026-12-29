@@ -1066,21 +1066,20 @@ def test_clip(x, data):
                                                                 base_shape=x.shape),
                                 label="min.shape, max.shape")
 
-    # for min,max being scalars: clip(float_array, min=int_scalar, max=int_scalar)
+    # For floating-point arrays, each scalar bound can be an int or a float.
+    scalar_strategy = hh.from_dtype(x.dtype, **hh.full_range)
     if x.dtype in dh.real_float_dtypes:
-        scalar_strategy = st.sampled_from([xp.int32, x.dtype])
-    else:
-        scalar_strategy = st.just(x.dtype)
+        scalar_strategy = hh.from_dtype(xp.int32, **hh.full_range) | scalar_strategy
 
     min = data.draw(st.one_of(
         st.none(),
-        hh.scalars(dtypes=scalar_strategy),
-        hh.arrays(dtype=st.just(x.dtype), shape=shape1),
+        scalar_strategy,
+        hh.arrays(dtype=x.dtype, shape=shape1),
     ), label="min")
     max = data.draw(st.one_of(
         st.none(),
-        hh.scalars(dtypes=scalar_strategy),
-        hh.arrays(dtype=st.just(x.dtype), shape=shape2),
+        scalar_strategy,
+        hh.arrays(dtype=x.dtype, shape=shape2),
     ), label="max")
 
     # Note1: min > max is undefined (but allow nans)
