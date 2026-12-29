@@ -356,19 +356,20 @@ def matrix_shapes(draw, stack_shapes=shapes()):
 
 square_matrix_shapes = matrix_shapes().filter(lambda shape: shape[-1] == shape[-2])
 
+
+def _positive_matrix_elements(bound):
+    return finite | dict(min_value=1, max_value=bound)
+
+
 @composite
 def finite_matrices(draw, shape=matrix_shapes(), dtype=floating_dtypes, bound=None):
-    # for now, only generate elements from (1, bound); cf symmetric_matrices
-    elements = dict(allow_nan=False, allow_infinity=False)
-    if bound is not None:
-        elements.update(**dict(min_value=1, max_value=bound))
-
+    elements = finite if bound is None else _positive_matrix_elements(bound)
     return draw(arrays(dtype=dtype, shape=shape, elements=elements))
 
 
 rtol_shared_matrix_shapes = shared(matrix_shapes())
 # Arbitrary max_value for rtols, to avoid overflows when float64 is not available
-_rtol_float_kw = dict(allow_nan=False, allow_infinity=False, min_value=0, max_value=42)
+_rtol_float_kw = finite | dict(min_value=0, max_value=42)
 rtols = one_of(floats(**_rtol_float_kw),
                arrays(dtype=real_floating_dtypes,
                           shape=rtol_shared_matrix_shapes.map(lambda shape:  shape[:-2]),
@@ -415,11 +416,7 @@ def symmetric_matrices(draw, dtypes=real_floating_dtypes, finite=True, bound=10.
     dtype = draw(dtypes)
     if not isinstance(finite, bool):
         finite = draw(finite)
-    if finite:
-        elements = {'allow_nan': False, 'allow_infinity': False,
-                    'min_value': 1, 'max_value': bound}
-    else:
-        elements = None
+    elements = _positive_matrix_elements(bound) if finite else None
     a = draw(arrays(dtype=dtype, shape=shape, elements=elements))
     at = ah._matrix_transpose(a)
     H = (a + at)*0.5
@@ -447,10 +444,8 @@ def invertible_matrices(draw, dtypes=floating_dtypes, stack_shapes=shapes()):
     n = draw(integers(0, SQRT_MAX_ARRAY_SIZE // max(math.prod(stack_shape), 1)),)
     dtype = draw(dtypes)
     elements = one_of(  # avoid extreme condition numbers
-        from_dtype(dtype, min_value=0.5, max_value=50,
-                   allow_nan=False, allow_infinity=False),
-        from_dtype(dtype, max_value=-0.5, min_value=-50,
-                   allow_nan=False, allow_infinity=False),
+        from_dtype(dtype, min_value=0.5, max_value=50, **finite),
+        from_dtype(dtype, max_value=-0.5, min_value=-50, **finite),
     )
     d = draw(arrays(dtype, shape=(*stack_shape, 1, n), elements=elements))
 
@@ -630,8 +625,7 @@ def array_and_py_scalar(draw, dtypes, **kwds):
     elements={}
     if dtype in dh.real_float_dtypes:
         elements = {
-            'allow_nan': False,
-            'allow_infinity': False,
+            **finite,
             'min_value': kwds.get('min_value', 1.0 / (2<<5)),
             'max_value': kwds.get('max_value', 2<<5)
         }

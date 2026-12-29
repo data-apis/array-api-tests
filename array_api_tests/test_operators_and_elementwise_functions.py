@@ -444,7 +444,6 @@ def right_scalar_assert_against_refimpl(
 
 func_to_op = {v: k for k, v in dh.op_to_func.items()}
 all_op_to_symbol = {**dh.binary_op_to_symbol, **dh.inplace_op_to_symbol}
-finite_kw = {"allow_nan": False, "allow_infinity": False}
 
 
 class UnaryParamContext(NamedTuple):
@@ -539,7 +538,7 @@ def make_binary_params(
 
         if right_is_scalar:
             left_strat = hh.arrays(dtype=left_dtypes, shape=hh.shapes(**shapes_kw))
-            right_strat = right_dtypes.flatmap(lambda d: hh.from_dtype(d, **finite_kw))
+            right_strat = right_dtypes.flatmap(lambda d: hh.from_dtype(d, **hh.finite))
         else:
             if func_type is FuncType.IOP:
                 shared_oneway_shapes = st.shared(hh.oneway_broadcastable_shapes())
@@ -1930,7 +1929,7 @@ def test_real(x):
 
 
 @pytest.mark.min_version("2024.12")
-@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes(), elements=finite_kw))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes(), elements=hh.finite))
 def test_reciprocal(x):
     repro_snippet = ph.format_snippet(f"xp.reciprocal({x!r})")
     try:
@@ -2005,7 +2004,7 @@ def test_signbit(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.numeric_dtypes, shape=hh.shapes(), elements=finite_kw))
+@given(hh.arrays(dtype=hh.numeric_dtypes, shape=hh.shapes(), elements=hh.finite))
 def test_sign(x):
     repro_snippet = ph.format_snippet(f"xp.sign({x!r})")
     try:

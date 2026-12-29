@@ -71,7 +71,7 @@ def reals(min_value=None, max_value=None) -> st.SearchStrategy[Union[int, float]
         # test case reduction behaviour so that simple bugs will become harder
         # for users to identify. Hypothesis plans to improve floats() behaviour
         # in https://github.com/HypothesisWorks/hypothesis/issues/2907
-        st.floats(min_value, max_value, allow_nan=False, allow_infinity=False).filter(
+        st.floats(min_value, max_value, **hh.finite).filter(
             lambda n: float_min <= n <= float_max
         ),
     )
@@ -548,8 +548,6 @@ def test_full_like(kw, data):
         ph.add_note(exc, repro_snippet)
         raise
 
-finite_kw = {"allow_nan": False, "allow_infinity": False}
-
 
 @given(
     num=hh.sizes,
@@ -560,8 +558,8 @@ finite_kw = {"allow_nan": False, "allow_infinity": False}
 def test_linspace(num, dtype, endpoint, data):
     _dtype = dh.default_float if dtype is None else dtype
 
-    start = data.draw(hh.from_dtype(_dtype, **finite_kw), label="start")
-    stop = data.draw(hh.from_dtype(_dtype, **finite_kw), label="stop")
+    start = data.draw(hh.from_dtype(_dtype, **hh.finite), label="start")
+    stop = data.draw(hh.from_dtype(_dtype, **hh.finite), label="stop")
     # avoid overflow errors
     assume(not xp.isnan(xp.asarray(stop - start, dtype=_dtype)))
     assume(not xp.isnan(xp.asarray(start - stop, dtype=_dtype)))
