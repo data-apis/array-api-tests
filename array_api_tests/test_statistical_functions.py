@@ -270,9 +270,9 @@ def var_std_inputs(draw):
     x = draw(
         hh.arrays(
             dtype=hh.real_floating_dtypes,
-            shape=hh.shapes(min_side=1),
+            shape=hh.shapes(min_side=1).filter(lambda s: math.prod(s) >= 2),
             elements={"allow_nan": False},
-        ).filter(lambda x: math.prod(x.shape) >= 2)
+        )
     )
     kw, axes, keepdims = draw(hh.reduction_args(x.ndim))
     max_correction = sum(side for i, side in enumerate(x.shape) if i not in axes)
