@@ -33,7 +33,6 @@ from array_api_tests.typing import Array, DataType
 from . import dtype_helpers as dh
 from . import hypothesis_helpers as hh
 from . import pytest_helpers as ph
-from . import shape_helpers as sh
 from . import xp
 from .stubs import category_to_funcs
 
@@ -1614,23 +1613,15 @@ def test_no_degrees_of_freedom(func_name, x, data):
     # If M - correction <= 0, where M is the number of elements over which the
     # statistic is computed, the result must be NaN.
     func = getattr(xp, func_name)
-    axis = data.draw(hh.axes(x.ndim).filter(lambda a: a != ()), label="axis")
-    _axes = sh.normalize_axis(axis, x.ndim)
+    kw, _axes, keepdims = data.draw(
+        hh.reduction_args(x.ndim, axis=hh.axes(x.ndim).filter(lambda a: a != ())),
+        label="reduction",
+    )
     M = math.prod(x.shape[i] for i in _axes)
     correction = data.draw(
-        st.integers(M, M + 2)
-        | st.floats(M, M + 2, allow_nan=False, allow_infinity=False),
+        st.integers(M, M + 2) | st.floats(M, M + 2, **hh.finite),
         label="correction",
     )
-    _keepdims = data.draw(st.booleans(), label="keepdims")
-    kw = data.draw(
-        hh.specified_kwargs(
-            ("axis", axis, None),
-            ("keepdims", _keepdims, False),
-        ),
-        label="kw",
-    )
-    keepdims = kw.get("keepdims", False)
 
     out = func(x, correction=correction, **kw)
 
