@@ -13,31 +13,32 @@ from . import pytest_helpers as ph
 from . import shape_helpers as sh
 
 
-@pytest.mark.min_version("2023.12")
-@pytest.mark.unvectorized
-@given(
-    x=hh.arrays(
-        dtype=hh.numeric_dtypes,
-        shape=hh.shapes(min_dims=1)),
-    data=st.data(),
-)
-def test_cumulative_sum(x, data):
-    axes = st.integers(-x.ndim, x.ndim - 1)
+@st.composite
+def cumulative_inputs(draw):
+    x = draw(hh.arrays(dtype=hh.numeric_dtypes, shape=hh.shapes(min_dims=1)))
+    axes = hh.single_axis(x.ndim)
     if x.ndim == 1:
         axes = axes | st.none()
-    axis = data.draw(axes, label='axis')
+    axis = draw(axes)
     _axis, = sh.normalize_axis(axis, x.ndim)
-    dtype = data.draw(hh.kwarg_dtypes(x.dtype))
-    include_initial = data.draw(st.booleans(), label="include_initial")
+    dtype = draw(hh.kwarg_dtypes(x.dtype))
+    include_initial = draw(st.booleans())
 
-    kw = data.draw(
+    kw = draw(
         hh.specified_kwargs(
             ("axis", axis, None),
             ("dtype", dtype, None),
             ("include_initial", include_initial, False),
-        ),
-        label="kw",
+        )
     )
+    return x, kw, _axis, dtype, include_initial
+
+
+@pytest.mark.min_version("2023.12")
+@pytest.mark.unvectorized
+@given(cumulative_inputs())
+def test_cumulative_sum(inputs):
+    x, kw, _axis, dtype, include_initial = inputs
 
     repro_snippet = ph.format_snippet(f"xp.cumulative_sum({x!r}, **kw) with {kw = }")
     try:
@@ -49,15 +50,9 @@ def test_cumulative_sum(x, data):
         expected_shape = tuple(expected_shape)
         ph.assert_shape("cumulative_sum", out_shape=out.shape, expected=expected_shape)
 
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/106
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("cumulative_sum", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
+        ph.assert_accumulation_dtype(
+            "cumulative_sum", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=dtype
+        )
 
         scalar_type = dh.get_scalar_type(out.dtype)
 
@@ -96,29 +91,9 @@ def test_cumulative_sum(x, data):
 
 @pytest.mark.min_version("2024.12")
 @pytest.mark.unvectorized
-@given(
-    x=hh.arrays(
-        dtype=hh.numeric_dtypes,
-        shape=hh.shapes(min_dims=1)),
-    data=st.data(),
-)
-def test_cumulative_prod(x, data):
-    axes = st.integers(-x.ndim, x.ndim - 1)
-    if x.ndim == 1:
-        axes = axes | st.none()
-    axis = data.draw(axes, label='axis')
-    _axis, = sh.normalize_axis(axis, x.ndim)
-    dtype = data.draw(hh.kwarg_dtypes(x.dtype))
-    include_initial = data.draw(st.booleans(), label="include_initial")
-
-    kw = data.draw(
-        hh.specified_kwargs(
-            ("axis", axis, None),
-            ("dtype", dtype, None),
-            ("include_initial", include_initial, False),
-        ),
-        label="kw",
-    )
+@given(cumulative_inputs())
+def test_cumulative_prod(inputs):
+    x, kw, _axis, dtype, include_initial = inputs
 
     repro_snippet = ph.format_snippet(f"xp.cumulative_prod({x!r}, **kw) with {kw = }")
     try:
@@ -130,15 +105,9 @@ def test_cumulative_prod(x, data):
         expected_shape = tuple(expected_shape)
         ph.assert_shape("cumulative_prod", out_shape=out.shape, expected=expected_shape)
 
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/106
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("cumulative_prod", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
+        ph.assert_accumulation_dtype(
+            "cumulative_prod", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=dtype
+        )
 
         scalar_type = dh.get_scalar_type(out.dtype)
 
@@ -165,15 +134,13 @@ def test_cumulative_prod(x, data):
     data=st.data(),
 )
 def test_max(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.max({x!r}, **kw) with {kw = }")
     try:
         out = xp.max(x, **kw)
 
         ph.assert_dtype("max", in_dtype=x.dtype, out_dtype=out.dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "max", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -200,15 +167,13 @@ def test_max(x, data):
     data=st.data(),
 )
 def test_mean(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.mean({x!r}, **kw) with {kw = }")
     try:
         out = xp.mean(x, **kw)
 
         ph.assert_dtype("mean", in_dtype=x.dtype, out_dtype=out.dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "mean", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -228,15 +193,13 @@ def test_mean(x, data):
     data=st.data(),
 )
 def test_min(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.min({x!r}, **kw) with {kw = }")
     try:
         out = xp.min(x, **kw)
 
         ph.assert_dtype("min", in_dtype=x.dtype, out_dtype=out.dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "min", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -275,32 +238,18 @@ def _prod_condition_number(elements):
     data=st.data(),
 )
 def test_prod(x, data):
-    kw = data.draw(
-        hh.kwargs(
-            axis=hh.axes(x.ndim),
-            dtype=hh.kwarg_dtypes(x.dtype),
-            keepdims=st.booleans(),
-        ),
-        label="kw",
+    kw, _axes, keepdims = data.draw(
+        hh.reduction_args(x.ndim, dtype=hh.kwarg_dtypes(x.dtype)), label="reduction"
     )
-    keepdims = kw.get("keepdims", False)
 
     repro_snippet = ph.format_snippet(f"xp.prod({x!r}, **kw) with {kw = }")
     try:
         with hh.reject_overflow():
             out = xp.prod(x, **kw)
 
-        dtype = kw.get("dtype", None)
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/106
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("prod", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
+        ph.assert_accumulation_dtype(
+            "prod", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=kw.get("dtype")
+        )
         ph.assert_keepdimable_shape(
             "prod", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -328,32 +277,27 @@ def test_prod(x, data):
         raise
 
 
-@given(
-    x=hh.arrays(
-        dtype=hh.real_floating_dtypes,
-        shape=hh.shapes(min_side=1),
-        elements={"allow_nan": False},
-    ).filter(lambda x: math.prod(x.shape) >= 2),
-    data=st.data(),
-)
-def test_std(x, data):
-    axis = data.draw(hh.axes(x.ndim), label="axis")
-    _axes = sh.normalize_axis(axis, x.ndim)
-    N = sum(side for axis, side in enumerate(x.shape) if axis not in _axes)
-    correction = data.draw(
-        st.floats(0.0, N, allow_infinity=False, allow_nan=False) | st.integers(0, N),
-        label="correction",
+@st.composite
+def var_std_inputs(draw):
+    x = draw(
+        hh.arrays(
+            dtype=hh.real_floating_dtypes,
+            shape=hh.shapes(min_side=1),
+            elements={"allow_nan": False},
+        ).filter(lambda x: math.prod(x.shape) >= 2)
     )
-    _keepdims = data.draw(st.booleans(), label="keepdims")
-    kw = data.draw(
-        hh.specified_kwargs(
-            ("axis", axis, None),
-            ("correction", correction, 0.0),
-            ("keepdims", _keepdims, False),
-        ),
-        label="kw",
+    kw, axes, keepdims = draw(hh.reduction_args(x.ndim))
+    max_correction = sum(side for i, side in enumerate(x.shape) if i not in axes)
+    correction = draw(
+        st.floats(0.0, max_correction, **hh.finite) | st.integers(0, max_correction)
     )
-    keepdims = kw.get("keepdims", False)
+    kw.update(draw(hh.specified_kwargs(("correction", correction, 0.0))))
+    return x, kw, axes, keepdims
+
+
+@given(var_std_inputs())
+def test_std(inputs):
+    x, kw, _axes, keepdims = inputs
 
     repro_snippet = ph.format_snippet(f"xp.std({x!r}, **kw) with {kw = }")
     try:
@@ -389,32 +333,18 @@ def _sum_condition_number(elements):
     data=st.data(),
 )
 def test_sum(x, data):
-    kw = data.draw(
-        hh.kwargs(
-            axis=hh.axes(x.ndim),
-            dtype=hh.kwarg_dtypes(x.dtype),
-            keepdims=st.booleans(),
-        ),
-        label="kw",
+    kw, _axes, keepdims = data.draw(
+        hh.reduction_args(x.ndim, dtype=hh.kwarg_dtypes(x.dtype)), label="reduction"
     )
-    keepdims = kw.get("keepdims", False)
 
     repro_snippet = ph.format_snippet(f"xp.sum({x!r}, **kw) with {kw = }")
     try:
         with hh.reject_overflow():
             out = xp.sum(x, **kw)
 
-        dtype = kw.get("dtype", None)
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/160
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("sum", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
+        ph.assert_accumulation_dtype(
+            "sum", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=kw.get("dtype")
+        )
         ph.assert_keepdimable_shape(
             "sum", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -445,32 +375,9 @@ def test_sum(x, data):
 
 
 @pytest.mark.unvectorized
-@given(
-    x=hh.arrays(
-        dtype=hh.real_floating_dtypes,
-        shape=hh.shapes(min_side=1),
-        elements={"allow_nan": False},
-    ).filter(lambda x: math.prod(x.shape) >= 2),
-    data=st.data(),
-)
-def test_var(x, data):
-    axis = data.draw(hh.axes(x.ndim), label="axis")
-    _axes = sh.normalize_axis(axis, x.ndim)
-    N = sum(side for axis, side in enumerate(x.shape) if axis not in _axes)
-    correction = data.draw(
-        st.floats(0.0, N, allow_infinity=False, allow_nan=False) | st.integers(0, N),
-        label="correction",
-    )
-    _keepdims = data.draw(st.booleans(), label="keepdims")
-    kw = data.draw(
-        hh.specified_kwargs(
-            ("axis", axis, None),
-            ("correction", correction, 0.0),
-            ("keepdims", _keepdims, False),
-        ),
-        label="kw",
-    )
-    keepdims = kw.get("keepdims", False)
+@given(var_std_inputs())
+def test_var(inputs):
+    x, kw, _axes, keepdims = inputs
 
     repro_snippet = ph.format_snippet(f"xp.var({x!r}, **kw) with {kw = }")
     try:
