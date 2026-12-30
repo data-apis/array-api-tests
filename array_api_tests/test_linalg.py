@@ -942,16 +942,13 @@ def test_tensordot(x1, x2, kw):
 def test_trace(x, kw):
     res = linalg.trace(x, **kw)
 
-    dtype = kw.get("dtype", None)
-    expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-    if expected_dtype is None:
-        # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-        # uint32 or uint64), we skip testing the output dtype.
-        # See https://github.com/data-apis/array-api-tests/issues/160
-        if x.dtype in dh.uint_dtypes:
-            assert dh.is_int_dtype(res.dtype)  # sanity check
-    elif api_version < "2023.12":  # TODO: update dtype assertion for >2023.12 - see #234
-        ph.assert_dtype("trace", in_dtype=x.dtype, out_dtype=res.dtype, expected=expected_dtype)
+    ph.assert_accumulation_dtype(
+        "trace",
+        in_dtype=x.dtype,
+        out_dtype=res.dtype,
+        dtype_kwarg=kw.get("dtype"),
+        check_exact=api_version < "2023.12",  # TODO: update for newer versions (#234)
+    )
 
     n, m = x.shape[-2:]
     ph.assert_result_shape('trace', x.shape, res.shape, expected=x.shape[:-2])

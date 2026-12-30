@@ -53,15 +53,9 @@ def test_cumulative_sum(inputs):
         expected_shape = tuple(expected_shape)
         ph.assert_shape("cumulative_sum", out_shape=out.shape, expected=expected_shape)
 
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/106
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("cumulative_sum", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
+        ph.assert_accumulation_dtype(
+            "cumulative_sum", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=dtype
+        )
 
         scalar_type = dh.get_scalar_type(out.dtype)
 
@@ -114,15 +108,9 @@ def test_cumulative_prod(inputs):
         expected_shape = tuple(expected_shape)
         ph.assert_shape("cumulative_prod", out_shape=out.shape, expected=expected_shape)
 
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/106
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("cumulative_prod", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
+        ph.assert_accumulation_dtype(
+            "cumulative_prod", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=dtype
+        )
 
         scalar_type = dh.get_scalar_type(out.dtype)
 
@@ -269,16 +257,9 @@ def test_prod(x, data):
         with hh.reject_overflow():
             out = xp.prod(x, **kw)
 
-        dtype = kw.get("dtype", None)
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/106
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("prod", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
+        ph.assert_accumulation_dtype(
+            "prod", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=kw.get("dtype")
+        )
         ph.assert_keepdimable_shape(
             "prod", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -371,16 +352,9 @@ def test_sum(x, data):
         with hh.reject_overflow():
             out = xp.sum(x, **kw)
 
-        dtype = kw.get("dtype", None)
-        expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-        if expected_dtype is None:
-            # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-            # uint32 or uint64), we skip testing the output dtype.
-            # See https://github.com/data-apis/array-api-tests/issues/160
-            if x.dtype in dh.uint_dtypes:
-                assert dh.is_int_dtype(out.dtype)  # sanity check
-        else:
-            ph.assert_dtype("sum", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
+        ph.assert_accumulation_dtype(
+            "sum", in_dtype=x.dtype, out_dtype=out.dtype, dtype_kwarg=kw.get("dtype")
+        )
         ph.assert_keepdimable_shape(
             "sum", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
