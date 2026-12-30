@@ -319,32 +319,35 @@ def test_prod(x, data):
         raise
 
 
-@given(
-    x=hh.arrays(
-        dtype=hh.real_floating_dtypes,
-        shape=hh.shapes(min_side=1),
-        elements={"allow_nan": False},
-    ).filter(lambda x: math.prod(x.shape) >= 2),
-    data=st.data(),
-)
-def test_std(x, data):
-    axis = data.draw(hh.axes(x.ndim), label="axis")
-    _axes = sh.normalize_axis(axis, x.ndim)
-    N = sum(side for axis, side in enumerate(x.shape) if axis not in _axes)
-    correction = data.draw(
-        st.floats(0.0, N, allow_infinity=False, allow_nan=False) | st.integers(0, N),
-        label="correction",
+@st.composite
+def var_std_inputs(draw):
+    x = draw(
+        hh.arrays(
+            dtype=hh.real_floating_dtypes,
+            shape=hh.shapes(min_side=1),
+            elements={"allow_nan": False},
+        ).filter(lambda x: math.prod(x.shape) >= 2)
     )
-    _keepdims = data.draw(st.booleans(), label="keepdims")
-    kw = data.draw(
+    axis = draw(hh.axes(x.ndim))
+    axes = sh.normalize_axis(axis, x.ndim)
+    max_correction = sum(side for i, side in enumerate(x.shape) if i not in axes)
+    correction = draw(
+        st.floats(0.0, max_correction, **hh.finite) | st.integers(0, max_correction)
+    )
+    keepdims = draw(st.booleans())
+    kw = draw(
         hh.specified_kwargs(
             ("axis", axis, None),
             ("correction", correction, 0.0),
-            ("keepdims", _keepdims, False),
-        ),
-        label="kw",
+            ("keepdims", keepdims, False),
+        )
     )
-    keepdims = kw.get("keepdims", False)
+    return x, kw, axes, keepdims
+
+
+@given(var_std_inputs())
+def test_std(inputs):
+    x, kw, _axes, keepdims = inputs
 
     repro_snippet = ph.format_snippet(f"xp.std({x!r}, **kw) with {kw = }")
     try:
@@ -436,32 +439,9 @@ def test_sum(x, data):
 
 
 @pytest.mark.unvectorized
-@given(
-    x=hh.arrays(
-        dtype=hh.real_floating_dtypes,
-        shape=hh.shapes(min_side=1),
-        elements={"allow_nan": False},
-    ).filter(lambda x: math.prod(x.shape) >= 2),
-    data=st.data(),
-)
-def test_var(x, data):
-    axis = data.draw(hh.axes(x.ndim), label="axis")
-    _axes = sh.normalize_axis(axis, x.ndim)
-    N = sum(side for axis, side in enumerate(x.shape) if axis not in _axes)
-    correction = data.draw(
-        st.floats(0.0, N, allow_infinity=False, allow_nan=False) | st.integers(0, N),
-        label="correction",
-    )
-    _keepdims = data.draw(st.booleans(), label="keepdims")
-    kw = data.draw(
-        hh.specified_kwargs(
-            ("axis", axis, None),
-            ("correction", correction, 0.0),
-            ("keepdims", _keepdims, False),
-        ),
-        label="kw",
-    )
-    keepdims = kw.get("keepdims", False)
+@given(var_std_inputs())
+def test_var(inputs):
+    x, kw, _axes, keepdims = inputs
 
     repro_snippet = ph.format_snippet(f"xp.var({x!r}, **kw) with {kw = }")
     try:
