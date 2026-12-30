@@ -9,7 +9,6 @@ from . import dtype_helpers as dh
 from . import hypothesis_helpers as hh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
-from . import xps
 
 
 pytestmark = pytest.mark.unvectorized
@@ -243,7 +242,7 @@ def test_searchsorted(data):
     x1_dtype = data.draw(st.sampled_from(dh.real_dtypes))
     _x1 = data.draw(
         st.lists(
-            xps.from_dtype(x1_dtype, allow_nan=False, allow_infinity=False),
+            hh.from_dtype(x1_dtype, **hh.full_range, **hh.finite),
             min_size=1,
             unique=True
         ),
@@ -298,7 +297,7 @@ def test_searchsorted_with_scalars(data):
     x1_dtype = data.draw(st.sampled_from(dh.real_dtypes))
     _x1 = data.draw(
         st.lists(
-            xps.from_dtype(x1_dtype, allow_nan=False, allow_infinity=False),
+            hh.from_dtype(x1_dtype, **hh.full_range, **hh.finite),
             min_size=1,
             unique=True
         ),
@@ -320,7 +319,11 @@ def test_searchsorted_with_scalars(data):
     if x1.dtype in dh.real_float_dtypes:
         dt_for_x2 += [xp.int32]
 
-    x2 = data.draw(hh.scalars(st.sampled_from(dt_for_x2), finite=True))
+    x2_dtype = data.draw(st.sampled_from(dt_for_x2), label="x2_dtype")
+    x2 = data.draw(
+        hh.from_dtype(x2_dtype, **hh.full_range, **hh.finite),
+        label="x2",
+    )
 
     # 3. testing: similar to test_searchsorted, modulo `out.shape == ()`
     repro_snippet = ph.format_snippet(

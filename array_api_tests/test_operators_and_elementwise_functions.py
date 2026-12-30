@@ -444,7 +444,6 @@ def right_scalar_assert_against_refimpl(
 
 func_to_op = {v: k for k, v in dh.op_to_func.items()}
 all_op_to_symbol = {**dh.binary_op_to_symbol, **dh.inplace_op_to_symbol}
-finite_kw = {"allow_nan": False, "allow_infinity": False}
 
 
 class UnaryParamContext(NamedTuple):
@@ -539,7 +538,7 @@ def make_binary_params(
 
         if right_is_scalar:
             left_strat = hh.arrays(dtype=left_dtypes, shape=hh.shapes(**shapes_kw))
-            right_strat = right_dtypes.flatmap(lambda d: hh.from_dtype(d, **finite_kw))
+            right_strat = right_dtypes.flatmap(lambda d: hh.from_dtype(d, **hh.finite))
         else:
             if func_type is FuncType.IOP:
                 shared_oneway_shapes = st.shared(hh.oneway_broadcastable_shapes())
@@ -1067,21 +1066,20 @@ def test_clip(x, data):
                                                                 base_shape=x.shape),
                                 label="min.shape, max.shape")
 
-    # for min,max being scalars: clip(float_array, min=int_scalar, max=int_scalar)
+    # For floating-point arrays, each scalar bound can be an int or a float.
+    scalar_strategy = hh.from_dtype(x.dtype, **hh.full_range)
     if x.dtype in dh.real_float_dtypes:
-        scalar_strategy = st.sampled_from([xp.int32, x.dtype])
-    else:
-        scalar_strategy = st.just(x.dtype)
+        scalar_strategy = hh.from_dtype(xp.int32, **hh.full_range) | scalar_strategy
 
     min = data.draw(st.one_of(
         st.none(),
-        hh.scalars(dtypes=scalar_strategy),
-        hh.arrays(dtype=st.just(x.dtype), shape=shape1),
+        scalar_strategy,
+        hh.arrays(dtype=x.dtype, shape=shape1),
     ), label="min")
     max = data.draw(st.one_of(
         st.none(),
-        hh.scalars(dtypes=scalar_strategy),
-        hh.arrays(dtype=st.just(x.dtype), shape=shape2),
+        scalar_strategy,
+        hh.arrays(dtype=x.dtype, shape=shape2),
     ), label="max")
 
     # Note1: min > max is undefined (but allow nans)
@@ -1930,7 +1928,7 @@ def test_real(x):
 
 
 @pytest.mark.min_version("2024.12")
-@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes(), elements=finite_kw))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes(), elements=hh.finite))
 def test_reciprocal(x):
     repro_snippet = ph.format_snippet(f"xp.reciprocal({x!r})")
     try:
@@ -2005,7 +2003,7 @@ def test_signbit(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.numeric_dtypes, shape=hh.shapes(), elements=finite_kw))
+@given(hh.arrays(dtype=hh.numeric_dtypes, shape=hh.shapes(), elements=hh.finite))
 def test_sign(x):
     repro_snippet = ph.format_snippet(f"xp.sign({x!r})")
     try:

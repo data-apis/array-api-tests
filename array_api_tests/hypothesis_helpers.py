@@ -3,14 +3,14 @@ from __future__ import annotations
 import os
 import re
 from contextlib import contextmanager
-from functools import wraps
+from functools import WRAPPER_ASSIGNMENTS, wraps
 import math
 import struct
 from typing import Any, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Union
 
 from hypothesis import assume, reject
 from hypothesis.strategies import (SearchStrategy, booleans, composite, floats,
-                                   integers, complex_numbers, just, lists, none, one_of,
+                                   integers, just, lists, none, one_of,
                                    sampled_from, shared, builds, nothing, permutations)
 
 from . import _array_module as xp, api_version
@@ -19,7 +19,7 @@ from . import dtype_helpers as dh
 from . import shape_helpers as sh
 from . import xps
 from ._array_module import _UndefinedStub
-from ._array_module import bool as bool_dtype
+from ._array_module import bool as bool_dtype    # noqa: F401
 from ._array_module import broadcast_to, eye, full
 from .stubs import category_to_funcs
 from .pytest_helpers import nargs
@@ -31,9 +31,27 @@ def _float32ify(n: Union[int, float]) -> float:
     return struct.unpack("!f", struct.pack("!f", n))[0]
 
 
-@wraps(xps.from_dtype)
+full_range = dict(min_value=None, max_value=None)
+finite = dict(allow_nan=False, allow_infinity=False)
+
+
+@wraps(
+    xps.from_dtype,
+    assigned=tuple(attr for attr in WRAPPER_ASSIGNMENTS if attr != "__doc__"),
+)
 def from_dtype(dtype, **kwargs) -> SearchStrategy[Scalar]:
-    """xps.from_dtype() without the crazy large numbers."""
+    """Generate Python scalars for a concrete dtype.
+
+    By default, each numeric bound keeps the sign of the dtype limit and
+    has roughly the square root of its magnitude. For example, int8 defaults
+    to [-11, 11]. Passing min_value=None restores the lower limit of -128
+    while leaving the upper bound at 11. Pass both min_value=None and
+    max_value=None for the full range. To exclude NaNs and infinities,
+    also pass allow_nan=False and allow_infinity=False.
+
+    For complex dtypes, the bounds apply independently to the real and
+    imaginary components.
+    """
     if dtype == xp.bool:
         return xps.from_dtype(dtype, **kwargs)
 
@@ -338,19 +356,20 @@ def matrix_shapes(draw, stack_shapes=shapes()):
 
 square_matrix_shapes = matrix_shapes().filter(lambda shape: shape[-1] == shape[-2])
 
+
+def _positive_matrix_elements(bound):
+    return finite | dict(min_value=1, max_value=bound)
+
+
 @composite
 def finite_matrices(draw, shape=matrix_shapes(), dtype=floating_dtypes, bound=None):
-    # for now, only generate elements from (1, bound); cf symmetric_matrices
-    elements = dict(allow_nan=False, allow_infinity=False)
-    if bound is not None:
-        elements.update(**dict(min_value=1, max_value=bound))
-
+    elements = finite if bound is None else _positive_matrix_elements(bound)
     return draw(arrays(dtype=dtype, shape=shape, elements=elements))
 
 
 rtol_shared_matrix_shapes = shared(matrix_shapes())
 # Arbitrary max_value for rtols, to avoid overflows when float64 is not available
-_rtol_float_kw = dict(allow_nan=False, allow_infinity=False, min_value=0, max_value=42)
+_rtol_float_kw = finite | dict(min_value=0, max_value=42)
 rtols = one_of(floats(**_rtol_float_kw),
                arrays(dtype=real_floating_dtypes,
                           shape=rtol_shared_matrix_shapes.map(lambda shape:  shape[:-2]),
@@ -397,11 +416,7 @@ def symmetric_matrices(draw, dtypes=real_floating_dtypes, finite=True, bound=10.
     dtype = draw(dtypes)
     if not isinstance(finite, bool):
         finite = draw(finite)
-    if finite:
-        elements = {'allow_nan': False, 'allow_infinity': False,
-                    'min_value': 1, 'max_value': bound}
-    else:
-        elements = None
+    elements = _positive_matrix_elements(bound) if finite else None
     a = draw(arrays(dtype=dtype, shape=shape, elements=elements))
     at = ah._matrix_transpose(a)
     H = (a + at)*0.5
@@ -429,10 +444,8 @@ def invertible_matrices(draw, dtypes=floating_dtypes, stack_shapes=shapes()):
     n = draw(integers(0, SQRT_MAX_ARRAY_SIZE // max(math.prod(stack_shape), 1)),)
     dtype = draw(dtypes)
     elements = one_of(  # avoid extreme condition numbers
-        from_dtype(dtype, min_value=0.5, max_value=50,
-                   allow_nan=False, allow_infinity=False),
-        from_dtype(dtype, max_value=-0.5, min_value=-50,
-                   allow_nan=False, allow_infinity=False),
+        from_dtype(dtype, min_value=0.5, max_value=50, **finite),
+        from_dtype(dtype, max_value=-0.5, min_value=-50, **finite),
     )
     d = draw(arrays(dtype, shape=(*stack_shape, 1, n), elements=elements))
 
@@ -457,41 +470,6 @@ numeric_arrays = arrays(
     dtype=shared(floating_dtypes, key='dtypes'),
     shape=shared(xps.array_shapes(), key='shapes'),
 )
-
-@composite
-def scalars(draw, dtypes, finite=False, **kwds):
-    """
-    Strategy to generate a scalar that matches a dtype strategy
-
-    dtypes should be one of the shared_* dtypes strategies.
-    """
-    dtype = draw(dtypes)
-    if dh.is_int_dtype(dtype):
-        m, M = dh.dtype_ranges[dtype]
-        min_value = kwds.get('min_value', m)
-        max_value = kwds.get('max_value', M)
-        return draw(integers(min_value, max_value))
-
-    elif dtype == bool_dtype:
-        return draw(booleans())
-
-    elif dtype in dh.real_float_dtypes:
-        f_kwds = dict(allow_nan=False, allow_infinity=False) if finite else dict()
-        width = dh.dtype_nbits[dtype]    # 32 or 64
-        return draw(floats(width=width, **f_kwds, **kwds))
-
-    elif dtype in dh.complex_dtypes:
-        f_kwds = dict(allow_nan=False, allow_infinity=False) if finite else dict()
-        width = dh.dtype_nbits[dtype]    # 64 or 128
-        return draw(complex_numbers(width=width, **f_kwds, **kwds))
-
-    else:
-        raise ValueError(f"Unrecognized dtype {dtype}")
-
-@composite
-def array_scalars(draw, dtypes):
-    dtype = draw(dtypes)
-    return full((), draw(scalars(just(dtype))), dtype=dtype)
 
 @composite
 def python_integer_indices(draw, sizes):
@@ -600,20 +578,18 @@ def array_and_py_scalar(draw, dtypes, **kwds):
     """Draw a pair: (array, scalar) or (scalar, array)."""
     dtype = draw(sampled_from(dtypes))
 
-    # draw the scalar: for float arrays, draw a float or an int
+    # For floating-point arrays, the scalar can be an int or a float.
+    scalar_dtype = dtype
     if dtype in dh.real_float_dtypes:
-        scalar_strategy = sampled_from([xp.int32, dtype])
-    else:
-        scalar_strategy = just(dtype)
-    scalar_var = draw(scalars(scalar_strategy, finite=True, **kwds))
+        scalar_dtype = draw(sampled_from([xp.int32, dtype]))
+    scalar_var = draw(from_dtype(scalar_dtype, **(full_range | finite | kwds)))
 
     # draw the array.
     # XXX artificially limit the range of values for floats, otherwise value testing is flaky
     elements={}
     if dtype in dh.real_float_dtypes:
         elements = {
-            'allow_nan': False,
-            'allow_infinity': False,
+            **finite,
             'min_value': kwds.get('min_value', 1.0 / (2<<5)),
             'max_value': kwds.get('max_value', 2<<5)
         }
