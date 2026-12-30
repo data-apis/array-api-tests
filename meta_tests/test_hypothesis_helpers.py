@@ -131,6 +131,17 @@ def test_zero_dimensional_axes(axis):
     assert axis is None
 
 
+def test_reduction_args():
+    args = hh.reduction_args(3, axis=st.just((-1, 0)), ord=st.just(2))
+    assert find(args, lambda r: not r[0]) == ({}, (0, 1, 2), False)
+
+    kw = {"axis": (-1, 0), "keepdims": True, "ord": 2}
+    assert find(args, lambda r: r[0] == kw) == (kw, (2, 0), True)
+
+    kw = {"axis": (), "keepdims": False}
+    assert find(hh.reduction_args(3), lambda r: r[0] == kw) == (kw, (), False)
+
+
 @given(hh.shapes())
 def test_shapes(shape):
     assert valid_shape(shape)

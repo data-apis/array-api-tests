@@ -23,26 +23,21 @@ def argmin_argmax_inputs(draw):
             elements={"allow_nan": False},
         )
     )
-    kw = draw(
-        hh.kwargs(
-            axis=st.none() | hh.single_axis(x.ndim),
-            keepdims=st.booleans(),
-        )
+    kw, axes, keepdims = draw(
+        hh.reduction_args(x.ndim, axis=st.none() | hh.single_axis(x.ndim))
     )
-    return x, kw
+    return x, kw, axes, keepdims
 
 
 @given(argmin_argmax_inputs())
 def test_argmax(inputs):
-    x, kw = inputs
-    keepdims = kw.get("keepdims", False)
+    x, kw, axes, keepdims = inputs
 
     repro_snippet = ph.format_snippet(f"xp.argmax({x!r}, **kw) with {kw = }")
     try:
         out = xp.argmax(x, **kw)
 
         ph.assert_default_index("argmax", out.dtype)
-        axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "argmax", in_shape=x.shape, out_shape=out.shape, axes=axes, keepdims=keepdims, kw=kw
         )
@@ -63,15 +58,13 @@ def test_argmax(inputs):
 
 @given(argmin_argmax_inputs())
 def test_argmin(inputs):
-    x, kw = inputs
-    keepdims = kw.get("keepdims", False)
+    x, kw, axes, keepdims = inputs
 
     repro_snippet = ph.format_snippet(f"xp.argmin({x!r}, **kw) with {kw = }")
     try:
         out = xp.argmin(x, **kw)
 
         ph.assert_default_index("argmin", out.dtype)
-        axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "argmin", in_shape=x.shape, out_shape=out.shape, axes=axes, keepdims=keepdims, kw=kw
         )
@@ -105,14 +98,7 @@ def test_argmin(inputs):
     data=st.data(),
 )
 def test_count_nonzero(x, data):
-    kw = data.draw(
-        hh.kwargs(
-            axis=hh.axes(x.ndim),
-            keepdims=st.booleans(),
-        ),
-        label="kw",
-    )
-    keepdims = kw.get("keepdims", False)
+    kw, axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     assume(kw.get("axis", None) != ())  # TODO clarify in the spec
 
@@ -121,7 +107,6 @@ def test_count_nonzero(x, data):
         out = xp.count_nonzero(x, **kw)
 
         ph.assert_default_index("count_nonzero", out.dtype)
-        axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "count_nonzero", in_shape=x.shape, out_shape=out.shape, axes=axes, keepdims=keepdims, kw=kw
         )

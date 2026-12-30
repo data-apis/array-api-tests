@@ -34,7 +34,7 @@ from .hypothesis_helpers import (arrays, floating_dtypes, all_dtypes,
                                  two_mutually_broadcastable_shapes,
                                  mutually_broadcastable_shapes,
                                  SQRT_MAX_ARRAY_SIZE, finite_matrices,
-                                 rtol_shared_matrix_shapes, rtols, axes)
+                                 rtol_shared_matrix_shapes, rtols, reduction_args)
 from . import dtype_helpers as dh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
@@ -1051,25 +1051,20 @@ max_ord = 100
     data=data(),
 )
 def test_vector_norm(x, data):
-    kw = data.draw(
-        # We use data because axes is parameterized on x.ndim
-        kwargs(axis=axes(x.ndim),
-               keepdims=booleans(),
-               ord=one_of(
-                   sampled_from([2, 1, 0, -1, -2, float("inf"), float("-inf")]),
-                   integers(-max_ord, max_ord),
-                   floats(-max_ord, max_ord),
-               )), label="kw")
-
+    kw, _axes, keepdims = data.draw(
+        reduction_args(
+            x.ndim,
+            ord=one_of(
+                sampled_from([2, 1, 0, -1, -2, float("inf"), float("-inf")]),
+                integers(-max_ord, max_ord),
+                floats(-max_ord, max_ord),
+            ),
+        ),
+        label="reduction",
+    )
 
     res = linalg.vector_norm(x, **kw)
-    axis = kw.get('axis', None)
-    keepdims = kw.get('keepdims', False)
     # TODO: Check that the ord values give the correct norms.
-    # ord = kw.get('ord', 2)
-
-    _axes = sh.normalize_axis(axis, x.ndim)
-
     ph.assert_keepdimable_shape('linalg.vector_norm', out_shape=res.shape,
                                 in_shape=x.shape, axes=_axes,
                                 keepdims=keepdims, kw=kw)

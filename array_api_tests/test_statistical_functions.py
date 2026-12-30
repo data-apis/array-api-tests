@@ -156,15 +156,13 @@ def kwarg_dtypes(dtype: DataType) -> st.SearchStrategy[Optional[DataType]]:
     data=st.data(),
 )
 def test_max(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.max({x!r}, **kw) with {kw = }")
     try:
         out = xp.max(x, **kw)
 
         ph.assert_dtype("max", in_dtype=x.dtype, out_dtype=out.dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "max", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -191,15 +189,13 @@ def test_max(x, data):
     data=st.data(),
 )
 def test_mean(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.mean({x!r}, **kw) with {kw = }")
     try:
         out = xp.mean(x, **kw)
 
         ph.assert_dtype("mean", in_dtype=x.dtype, out_dtype=out.dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "mean", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -219,15 +215,13 @@ def test_mean(x, data):
     data=st.data(),
 )
 def test_min(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.min({x!r}, **kw) with {kw = }")
     try:
         out = xp.min(x, **kw)
 
         ph.assert_dtype("min", in_dtype=x.dtype, out_dtype=out.dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "min", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -266,15 +260,9 @@ def _prod_condition_number(elements):
     data=st.data(),
 )
 def test_prod(x, data):
-    kw = data.draw(
-        hh.kwargs(
-            axis=hh.axes(x.ndim),
-            dtype=kwarg_dtypes(x.dtype),
-            keepdims=st.booleans(),
-        ),
-        label="kw",
+    kw, _axes, keepdims = data.draw(
+        hh.reduction_args(x.ndim, dtype=kwarg_dtypes(x.dtype)), label="reduction"
     )
-    keepdims = kw.get("keepdims", False)
 
     repro_snippet = ph.format_snippet(f"xp.prod({x!r}, **kw) with {kw = }")
     try:
@@ -291,7 +279,6 @@ def test_prod(x, data):
                 assert dh.is_int_dtype(out.dtype)  # sanity check
         else:
             ph.assert_dtype("prod", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "prod", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -328,20 +315,12 @@ def var_std_inputs(draw):
             elements={"allow_nan": False},
         ).filter(lambda x: math.prod(x.shape) >= 2)
     )
-    axis = draw(hh.axes(x.ndim))
-    axes = sh.normalize_axis(axis, x.ndim)
+    kw, axes, keepdims = draw(hh.reduction_args(x.ndim))
     max_correction = sum(side for i, side in enumerate(x.shape) if i not in axes)
     correction = draw(
         st.floats(0.0, max_correction, **hh.finite) | st.integers(0, max_correction)
     )
-    keepdims = draw(st.booleans())
-    kw = draw(
-        hh.specified_kwargs(
-            ("axis", axis, None),
-            ("correction", correction, 0.0),
-            ("keepdims", keepdims, False),
-        )
-    )
+    kw.update(draw(hh.specified_kwargs(("correction", correction, 0.0))))
     return x, kw, axes, keepdims
 
 
@@ -383,15 +362,9 @@ def _sum_condition_number(elements):
     data=st.data(),
 )
 def test_sum(x, data):
-    kw = data.draw(
-        hh.kwargs(
-            axis=hh.axes(x.ndim),
-            dtype=kwarg_dtypes(x.dtype),
-            keepdims=st.booleans(),
-        ),
-        label="kw",
+    kw, _axes, keepdims = data.draw(
+        hh.reduction_args(x.ndim, dtype=kwarg_dtypes(x.dtype)), label="reduction"
     )
-    keepdims = kw.get("keepdims", False)
 
     repro_snippet = ph.format_snippet(f"xp.sum({x!r}, **kw) with {kw = }")
     try:
@@ -408,7 +381,6 @@ def test_sum(x, data):
                 assert dh.is_int_dtype(out.dtype)  # sanity check
         else:
             ph.assert_dtype("sum", in_dtype=x.dtype, out_dtype=out.dtype, expected=expected_dtype)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "sum", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )

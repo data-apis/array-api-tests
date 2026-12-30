@@ -15,15 +15,13 @@ from . import shape_helpers as sh
     data=st.data(),
 )
 def test_all(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.all({x!r}, **kw) with {kw = }")
     try:
         out = xp.all(x, **kw)
 
         ph.assert_dtype("all", in_dtype=x.dtype, out_dtype=out.dtype, expected=xp.bool)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "all", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
@@ -48,15 +46,13 @@ def test_all(x, data):
     data=st.data(),
 )
 def test_any(x, data):
-    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim), keepdims=st.booleans()), label="kw")
-    keepdims = kw.get("keepdims", False)
+    kw, _axes, keepdims = data.draw(hh.reduction_args(x.ndim), label="reduction")
 
     repro_snippet = ph.format_snippet(f"xp.any({x!r}, **kw) with {kw = }")
     try:
         out = xp.any(x, **kw)
 
         ph.assert_dtype("any", in_dtype=x.dtype, out_dtype=out.dtype, expected=xp.bool)
-        _axes = sh.normalize_axis(kw.get("axis", None), x.ndim)
         ph.assert_keepdimable_shape(
             "any", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw,
         )

@@ -651,6 +651,19 @@ def axes(ndim: int) -> SearchStrategy[Optional[Union[int, Shape]]]:
     return one_of(none(), single_axis(ndim), xps.valid_tuple_axes(ndim))
 
 
+@composite
+def reduction_args(draw, ndim: int, *, axis=None, **extra):
+    """Draw call kwargs, normalized axes and effective keepdims for a reduction.
+
+    Pass an axis strategy to restrict the valid axes. Extra keyword strategies
+    (e.g. dtype or ord) are optional in the call, just like axis and keepdims.
+    """
+    if axis is None:
+        axis = axes(ndim)
+    kw = draw(kwargs(axis=axis, keepdims=booleans(), **extra))
+    return kw, sh.normalize_axis(kw.get("axis"), ndim), kw.get("keepdims", False)
+
+
 @contextmanager
 def reject_overflow():
     try:
