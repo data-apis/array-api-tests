@@ -10,7 +10,6 @@ from array_api_tests import _array_module as xp
 from array_api_tests import array_helpers as ah
 from array_api_tests import dtype_helpers as dh
 from array_api_tests import hypothesis_helpers as hh
-from array_api_tests import shape_helpers as sh
 from array_api_tests import xps
 from array_api_tests ._array_module import _UndefinedStub
 
@@ -151,13 +150,6 @@ def test_shapes(shape):
 def test_two_mutually_broadcastable_shapes(pair):
     for shape in pair:
         assert valid_shape(shape)
-
-
-@given(hh.two_broadcastable_shapes())
-def test_two_broadcastable_shapes(pair):
-    for shape in pair:
-        assert valid_shape(shape)
-    assert sh.broadcast_shapes(pair[0], pair[1]) == pair[0]
 
 
 @given(data=st.data())

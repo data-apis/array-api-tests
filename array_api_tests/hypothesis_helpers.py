@@ -441,24 +441,8 @@ def invertible_matrices(draw, dtypes=floating_dtypes, stack_shapes=shapes()):
     diag_mask = xp.arange(n) == xp.reshape(xp.arange(n), (n, 1))
     return xp.where(diag_mask, d, xp.zeros_like(d))
 
-# TODO: Better name
-@composite
-def two_broadcastable_shapes(draw):
-    """
-    This will produce two shapes (shape1, shape2) such that shape2 can be
-    broadcast to shape1.
-    """
-    shape1, shape2 = draw(two_mutually_broadcastable_shapes)
-    assume(sh.broadcast_shapes(shape1, shape2) == shape1)
-    return (shape1, shape2)
-
 sizes = integers(0, MAX_ARRAY_SIZE)
 sqrt_sizes = integers(0, SQRT_MAX_ARRAY_SIZE)
-
-numeric_arrays = arrays(
-    dtype=shared(floating_dtypes, key='dtypes'),
-    shape=shared(xps.array_shapes(), key='shapes'),
-)
 
 @composite
 def python_integer_indices(draw, sizes):
