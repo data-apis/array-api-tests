@@ -31,7 +31,7 @@ from .hypothesis_helpers import (arrays, floating_dtypes, all_dtypes,
                                  positive_definite_matrices, MAX_ARRAY_SIZE,
                                  invertible_matrices, two_mutual_arrays,
                                  mutually_promotable_dtypes, one_d_shapes,
-                                 two_mutually_broadcastable_shapes,
+                                 two_mutually_broadcastable_shapes, split_pair,
                                  mutually_broadcastable_shapes,
                                  SQRT_MAX_ARRAY_SIZE, finite_matrices,
                                  rtol_shared_matrix_shapes, rtols, reduction_args)
@@ -684,23 +684,18 @@ def solve_args() -> Tuple[SearchStrategy[Array], SearchStrategy[Array]]:
     of shape (..., M, M), and x2 is either shape (M,) or (..., M, K),
     where the ... parts of x1 and x2 are broadcast compatible.
     """
-    mutual_dtypes = shared(mutually_promotable_dtypes(dtypes=dh.all_float_dtypes))
-
-    stack_shapes = shared(two_mutually_broadcastable_shapes)
-    # Don't worry about dtypes since all floating dtypes are type promotable
-    # with each other.
-    x1 = shared(invertible_matrices(
-        stack_shapes=stack_shapes.map(lambda pair: pair[0]),
-        dtypes=mutual_dtypes.map(lambda pair: pair[0])))
+    dtype1, dtype2 = split_pair(mutually_promotable_dtypes(dtypes=dh.all_float_dtypes))
+    stack1, stack2 = split_pair(two_mutually_broadcastable_shapes)
+    x1 = shared(invertible_matrices(stack_shapes=stack1, dtypes=dtype1))
 
     @composite
     def _x2_shapes(draw):
-        base_shape = draw(stack_shapes)[1] + draw(x1).shape[-1:]
+        base_shape = draw(stack2) + draw(x1).shape[-1:]
         end = draw(integers(0, SQRT_MAX_ARRAY_SIZE // max(math.prod(base_shape), 1)))
         return base_shape + (end,)
 
     x2_shapes = one_of(x1.map(lambda x: (x.shape[-1],)), _x2_shapes())
-    x2 = arrays(shape=x2_shapes, dtype=mutual_dtypes.map(lambda pair: pair[1]))
+    x2 = arrays(shape=x2_shapes, dtype=dtype2)
     return x1, x2
 
 @pytest.mark.unvectorized
