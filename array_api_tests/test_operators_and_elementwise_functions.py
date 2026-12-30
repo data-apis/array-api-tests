@@ -522,44 +522,28 @@ def make_binary_params(
 ) -> List[Param[BinaryParamContext]]:
     dtypes = [d for d in dtypes if not isinstance(d, xp._UndefinedStub)]
     assert len(dtypes) > 0  # sanity check
-    shared_oneway_dtypes = st.shared(hh.oneway_promotable_dtypes(dtypes))
-    left_dtypes = shared_oneway_dtypes.map(lambda D: D.result_dtype)
-    right_dtypes = shared_oneway_dtypes.map(lambda D: D.input_dtype)
+    # Keep the promoted dtype on the left, even for non-in-place operations.
+    dtype_pairs = hh.oneway_promotable_dtypes(dtypes).map(
+        lambda d: (d.result_dtype, d.input_dtype)
+    )
 
     def make_param(
         func_name: str, func_type: FuncType, right_is_scalar: bool
     ) -> Param[BinaryParamContext]:
         if right_is_scalar:
-            left_sym = "x"
-            right_sym = "s"
-        else:
-            left_sym = "x1"
-            right_sym = "x2"
-
-        if right_is_scalar:
+            left_sym, right_sym = "x", "s"
+            left_dtypes, right_dtypes = hh.split_pair(dtype_pairs)
             left_strat = hh.arrays(dtype=left_dtypes, shape=hh.shapes(**shapes_kw))
             right_strat = right_dtypes.flatmap(lambda d: hh.from_dtype(d, **hh.finite))
         else:
+            left_sym, right_sym = "x1", "x2"
             if func_type is FuncType.IOP:
-                shared_oneway_shapes = st.shared(hh.oneway_broadcastable_shapes())
-                left_strat = hh.arrays(
-                    dtype=left_dtypes,
-                    shape=shared_oneway_shapes.map(lambda S: S.result_shape),
-                )
-                right_strat = hh.arrays(
-                    dtype=right_dtypes,
-                    shape=shared_oneway_shapes.map(lambda S: S.input_shape),
+                shape_pairs = hh.oneway_broadcastable_shapes().map(
+                    lambda s: (s.result_shape, s.input_shape)
                 )
             else:
-                mutual_shapes = st.shared(
-                    hh.mutually_broadcastable_shapes(2, **shapes_kw)
-                )
-                left_strat = hh.arrays(
-                    dtype=left_dtypes, shape=mutual_shapes.map(lambda pair: pair[0])
-                )
-                right_strat = hh.arrays(
-                    dtype=right_dtypes, shape=mutual_shapes.map(lambda pair: pair[1])
-                )
+                shape_pairs = hh.mutually_broadcastable_shapes(2, **shapes_kw)
+            left_strat, right_strat = hh.array_pairs(dtype_pairs, shape_pairs)
 
         if func_type is FuncType.FUNC:
             func = getattr(xp, func_name)
