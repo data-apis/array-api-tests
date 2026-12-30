@@ -1830,14 +1830,12 @@ def test_not_equal(ctx, data):
 
 @pytest.mark.min_version("2024.12")
 @given(
-    shapes=hh.two_mutually_broadcastable_shapes,
-    dtype=hh.real_floating_dtypes,
-    data=st.data() 
+    *hh.array_pairs(
+        hh.real_floating_dtypes.map(lambda d: (d, d)),
+        hh.two_mutually_broadcastable_shapes,
+    )
 )
-def test_nextafter(shapes, dtype, data):
-    x1 = data.draw(hh.arrays(dtype=dtype, shape=shapes[0]), label="x1")
-    x2 = data.draw(hh.arrays(dtype=dtype, shape=shapes[0]), label="x2")
-
+def test_nextafter(x1, x2):
     repro_snippet = ph.format_snippet(f"xp.nextafter({x1!r}, {x2!r})")
     try:
         out = xp.nextafter(x1, x2)
