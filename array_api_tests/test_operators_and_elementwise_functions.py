@@ -19,7 +19,6 @@ from . import dtype_helpers as dh
 from . import hypothesis_helpers as hh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
-from . import xps
 from .typing import Array, DataType, Param, Scalar, ScalarType, Shape
 
 
@@ -2077,7 +2076,7 @@ def test_tanh(x):
         ph.add_note(exc, repro_snippet)
         raise
 
-@given(hh.arrays(dtype=hh.real_dtypes, shape=xps.array_shapes()))
+@given(hh.arrays(dtype=hh.real_dtypes, shape=hh.shapes()))
 def test_trunc(x):
     repro_snippet = ph.format_snippet(f"xp.trunc({x!r})")
     try:
