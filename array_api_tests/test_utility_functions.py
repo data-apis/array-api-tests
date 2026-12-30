@@ -26,12 +26,8 @@ def test_all(x, data):
             "all", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
         scalar_type = dh.get_scalar_type(x.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, _axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, _axes, out.shape, scalar_type):
             result = bool(out[out_idx])
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = all(elements)
             ph.assert_scalar_equals("all", type_=scalar_type, idx=out_idx,
                                     out=result, expected=expected, kw=kw)
@@ -57,12 +53,8 @@ def test_any(x, data):
             "any", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw,
         )
         scalar_type = dh.get_scalar_type(x.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, _axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, _axes, out.shape, scalar_type):
             result = bool(out[out_idx])
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = any(elements)
             ph.assert_scalar_equals("any", type_=scalar_type, idx=out_idx,
                                     out=result, expected=expected, kw=kw)

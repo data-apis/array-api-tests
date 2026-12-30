@@ -145,12 +145,8 @@ def test_max(x, data):
             "max", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
         scalar_type = dh.get_scalar_type(out.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, _axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, _axes, out.shape, scalar_type):
             max_ = scalar_type(out[out_idx])
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = max(elements)
             ph.assert_scalar_equals("max", type_=scalar_type, idx=out_idx, out=max_, expected=expected)
     except Exception as exc:
@@ -204,12 +200,8 @@ def test_min(x, data):
             "min", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
         scalar_type = dh.get_scalar_type(out.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, _axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, _axes, out.shape, scalar_type):
             min_ = scalar_type(out[out_idx])
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = min(elements)
             ph.assert_scalar_equals("min", type_=scalar_type, idx=out_idx, out=min_, expected=expected)
     except Exception as exc:
@@ -254,13 +246,9 @@ def test_prod(x, data):
             "prod", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
         scalar_type = dh.get_scalar_type(out.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, _axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, _axes, out.shape, scalar_type):
             prod = scalar_type(out[out_idx])
             assume(cmath.isfinite(prod))
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = math.prod(elements)
             if dh.is_int_dtype(out.dtype):
                 m, M = dh.dtype_ranges[out.dtype]
@@ -349,13 +337,9 @@ def test_sum(x, data):
             "sum", in_shape=x.shape, out_shape=out.shape, axes=_axes, keepdims=keepdims, kw=kw
         )
         scalar_type = dh.get_scalar_type(out.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, _axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, _axes, out.shape, scalar_type):
             sum_ = scalar_type(out[out_idx])
             assume(cmath.isfinite(sum_))
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = sum(elements)
             if dh.is_int_dtype(out.dtype):
                 m, M = dh.dtype_ranges[out.dtype]

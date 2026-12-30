@@ -27,3 +27,16 @@ def test_assert_array_elements():
     ph.assert_array_elements("nans", out=xp.asarray(float("nan")), expected=xp.asarray(float("nan")))
     with raises(AssertionError):
         ph.assert_array_elements("nan and zero", out=xp.asarray(float("nan")), expected=xp.asarray(0.0))
+
+
+def test_iter_reduction_groups():
+    x = xp.asarray([[1, 2], [3, 4]])
+    groups = list(ph.iter_reduction_groups(x, (0,), (1, 2), float))
+    assert groups == [((0, 0), [1.0, 3.0]), ((0, 1), [2.0, 4.0])]
+    assert type(groups[0][1][0]) is float
+    assert list(ph.iter_reduction_groups(x, (0, 1), (), int)) == [((), [1, 2, 3, 4])]
+
+    empty = xp.zeros((2, 0))
+    assert list(ph.iter_reduction_groups(empty, (1,), (2,), bool)) == [
+        ((0,), []), ((1,), [])
+    ]
