@@ -160,14 +160,13 @@ def test_unique_values(x):
 @pytest.mark.min_version("2025.12")
 class TestIsin:
     @given(
-        hh.mutually_promotable_dtypes(2, dtypes=dh.all_int_dtypes),
+        *hh.two_mutual_arrays(
+            dh.all_int_dtypes,
+            two_shapes=st.tuples(hh.shapes(), hh.shapes()),
+        ),
         hh.kwargs(invert=st.booleans()),
-        st.data()
     )
-    def test_isin(self, dt, kw, data):
-        x1 = data.draw(hh.arrays(dtype=dt[0], shape=hh.shapes()))
-        x2 = data.draw(hh.arrays(dtype=dt[1], shape=hh.shapes()))
-
+    def test_isin(self, x1, x2, kw):
         repro_snippet = ph.format_snippet(f"xp.isin({x1!r}, {x2!r}, **kw) with {kw = }")
         try:
             out = xp.isin(x1, x2, **kw)
