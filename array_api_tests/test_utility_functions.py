@@ -71,29 +71,25 @@ def test_any(x, data):
         raise
 
 
+@st.composite
+def diff_inputs(draw):
+    x = draw(hh.arrays(hh.numeric_dtypes, hh.shapes(min_dims=1, min_side=1)))
+    axis = draw(hh.single_axis(x.ndim) | st.just(-1))
+    n = draw(st.integers(1, min(x.shape[axis], 3)))
+    return x, axis, n
+
+
 @pytest.mark.unvectorized
 @pytest.mark.min_version("2024.12")
-@given(
-    x=hh.arrays(hh.numeric_dtypes, hh.shapes(min_dims=1, min_side=1)),
-    data=st.data(),
-)
-def test_diff(x, data):
-    axis = data.draw(hh.single_axis(x.ndim) | st.none(), label="axis")
-    if axis is None:
-        axis_kw = {"axis": -1}
-        n_axis = x.ndim - 1
-    else:
-        axis_kw = {"axis": axis}
-        n_axis = axis + x.ndim if axis < 0 else axis
-
-    n = data.draw(st.integers(1, min(x.shape[n_axis], 3)))
-
-    repro_snippet = ph.format_snippet(f"xp.diff({x!r}, **axis_kw, n={n!r}) with {axis_kw = }")
+@given(diff_inputs())
+def test_diff(inputs):
+    x, axis, n = inputs
+    repro_snippet = ph.format_snippet(f"xp.diff({x!r}, axis={axis}, n={n})")
     try:
-        out = xp.diff(x, **axis_kw, n=n)
+        out = xp.diff(x, axis=axis, n=n)
 
         expected_shape = list(x.shape)
-        expected_shape[n_axis] -= n
+        expected_shape[axis] -= n
 
         assert out.shape == tuple(expected_shape)
 
@@ -101,7 +97,7 @@ def test_diff(x, data):
         if n == 1:
             for idx in sh.ndindex(out.shape):
                 l = list(idx)
-                l[n_axis] += 1
+                l[axis] += 1
                 assert out[idx] == x[tuple(l)] - x[idx], f"diff failed with {idx = }"
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
@@ -110,39 +106,25 @@ def test_diff(x, data):
 
 @pytest.mark.min_version("2024.12")
 @pytest.mark.unvectorized
-@given(
-    x=hh.arrays(hh.numeric_dtypes, hh.shapes(min_dims=1, min_side=1)),
-    data=st.data(),
-)
-def test_diff_append_prepend(x, data):
-    axis = data.draw(hh.single_axis(x.ndim) | st.none(), label="axis")
-    if axis is None:
-        axis_kw = {"axis": -1}
-        n_axis = x.ndim - 1
-    else:
-        axis_kw = {"axis": axis}
-        n_axis = axis + x.ndim if axis < 0 else axis
+@given(diff_inputs(), st.data())
+def test_diff_append_prepend(inputs, data):
+    x, axis, n = inputs
 
-    n = data.draw(st.integers(1, min(x.shape[n_axis], 3)))
+    def draw_extension(name):
+        shape = list(x.shape)
+        shape[axis] = data.draw(st.integers(1, 2 * shape[axis]), label=f"{name}_axis")
+        return data.draw(hh.arrays(dtype=x.dtype, shape=tuple(shape)), label=name)
 
-    append_shape = list(x.shape)
-    append_axis_len = data.draw(st.integers(1, 2*append_shape[n_axis]), label="append_axis")
-    append_shape[n_axis] = append_axis_len
-    append = data.draw(hh.arrays(dtype=x.dtype, shape=tuple(append_shape)), label="append")
-
-    prepend_shape = list(x.shape)
-    prepend_axis_len = data.draw(st.integers(1, 2*prepend_shape[n_axis]), label="prepend_axis")
-    prepend_shape[n_axis] = prepend_axis_len
-    prepend = data.draw(hh.arrays(dtype=x.dtype, shape=tuple(prepend_shape)), label="prepend")
-
+    append = draw_extension("append")
+    prepend = draw_extension("prepend")
     repro_snippet = ph.format_snippet(
-        f"xp.diff({x!r}, **axis_kw, n={n!r}, append={append!r}, prepend={prepend!r}) with {axis_kw = }"
+        f"xp.diff({x!r}, axis={axis}, n={n}, append={append!r}, prepend={prepend!r})"
     )
     try:
-        out = xp.diff(x, **axis_kw, n=n, append=append, prepend=prepend)
+        out = xp.diff(x, axis=axis, n=n, append=append, prepend=prepend)
 
-        in_1 = xp.concat((prepend, x, append), **axis_kw)
-        out_1 = xp.diff(in_1, **axis_kw, n=n)
+        in_1 = xp.concat((prepend, x, append), axis=axis)
+        out_1 = xp.diff(in_1, axis=axis, n=n)
 
         assert out.shape == out_1.shape
         for idx in sh.ndindex(out.shape):
