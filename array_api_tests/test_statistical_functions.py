@@ -1,6 +1,5 @@
 import cmath
 import math
-from typing import Optional
 
 import pytest
 from hypothesis import assume, given
@@ -12,8 +11,6 @@ from . import dtype_helpers as dh
 from . import hypothesis_helpers as hh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
-from ._array_module import _UndefinedStub
-from .typing import DataType
 
 
 @pytest.mark.min_version("2023.12")
@@ -30,7 +27,7 @@ def test_cumulative_sum(x, data):
         axes = axes | st.none()
     axis = data.draw(axes, label='axis')
     _axis, = sh.normalize_axis(axis, x.ndim)
-    dtype = data.draw(kwarg_dtypes(x.dtype))
+    dtype = data.draw(hh.kwarg_dtypes(x.dtype))
     include_initial = data.draw(st.booleans(), label="include_initial")
 
     kw = data.draw(
@@ -111,7 +108,7 @@ def test_cumulative_prod(x, data):
         axes = axes | st.none()
     axis = data.draw(axes, label='axis')
     _axis, = sh.normalize_axis(axis, x.ndim)
-    dtype = data.draw(kwarg_dtypes(x.dtype))
+    dtype = data.draw(hh.kwarg_dtypes(x.dtype))
     include_initial = data.draw(st.booleans(), label="include_initial")
 
     kw = data.draw(
@@ -156,13 +153,6 @@ def test_cumulative_prod(x, data):
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
-
-
-def kwarg_dtypes(dtype: DataType) -> st.SearchStrategy[Optional[DataType]]:
-    dtypes = [d2 for d1, d2 in dh.promotion_table if d1 == dtype]
-    dtypes = [d for d in dtypes if not isinstance(d, _UndefinedStub)]
-    assert len(dtypes) > 0  # sanity check
-    return st.none() | st.sampled_from(dtypes)
 
 
 @pytest.mark.unvectorized
@@ -288,7 +278,7 @@ def test_prod(x, data):
     kw = data.draw(
         hh.kwargs(
             axis=hh.axes(x.ndim),
-            dtype=kwarg_dtypes(x.dtype),
+            dtype=hh.kwarg_dtypes(x.dtype),
             keepdims=st.booleans(),
         ),
         label="kw",
@@ -402,7 +392,7 @@ def test_sum(x, data):
     kw = data.draw(
         hh.kwargs(
             axis=hh.axes(x.ndim),
-            dtype=kwarg_dtypes(x.dtype),
+            dtype=hh.kwarg_dtypes(x.dtype),
             keepdims=st.booleans(),
         ),
         label="kw",
