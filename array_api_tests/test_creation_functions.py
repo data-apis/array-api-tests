@@ -437,25 +437,22 @@ default_safe_dtypes: st.SearchStrategy = hh.all_dtypes.filter(
 
 
 @st.composite
-def full_fill_values(draw) -> Union[bool, int, float, complex]:
-    kw = draw(
-        st.shared(hh.kwargs(dtype=st.none() | hh.all_dtypes), key="full_kw")
-    )
-    dtype = kw.get("dtype", None) or draw(default_safe_dtypes)
-    return draw(hh.from_dtype(dtype))
+def full_inputs(draw):
+    kw = draw(hh.kwargs(dtype=st.none() | hh.all_dtypes))
+    dtype = kw.get("dtype")
+    if dtype is None:
+        dtype = draw(default_safe_dtypes)
+    return draw(hh.from_dtype(dtype)), kw
 
 
-@given(
-    shape=hh.shapes(),
-    fill_value=full_fill_values(),
-    kw=st.shared(hh.kwargs(dtype=st.none() | hh.all_dtypes), key="full_kw"),
-)
-def test_full(shape, fill_value, kw):
+@given(shape=hh.shapes(), inputs=full_inputs())
+def test_full(shape, inputs):
+    fill_value, kw = inputs
     repro_snippet = ph.format_snippet(f"xp.full({shape!r}, {fill_value!r}, **kw) with {kw = }")
     try:
         with hh.reject_overflow():
             out = xp.full(shape, fill_value, **kw)
-        if kw.get("dtype", None):
+        if kw.get("dtype") is not None:
             dtype = kw["dtype"]
         elif isinstance(fill_value, bool):
             dtype = xp.bool
