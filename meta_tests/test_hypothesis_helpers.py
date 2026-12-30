@@ -160,6 +160,18 @@ def test_two_broadcastable_shapes(pair):
     assert sh.broadcast_shapes(pair[0], pair[1]) == pair[0]
 
 
+@given(data=st.data())
+def test_array_pairs(data):
+    dtypes = [(xp.bool, dh.default_int), (dh.default_int, dh.default_float)]
+    shapes = [((), (1,)), ((2,), (3,))]
+    left, right = hh.array_pairs(st.sampled_from(dtypes), st.sampled_from(shapes))
+
+    x2 = data.draw(right)
+    x1 = data.draw(left)
+    assert (x1.dtype, x2.dtype) in dtypes
+    assert (x1.shape, x2.shape) in shapes
+
+
 @given(*hh.two_mutual_arrays())
 def test_two_mutual_arrays(x1, x2):
     assert (x1.dtype, x2.dtype) in dh.promotion_table.keys()

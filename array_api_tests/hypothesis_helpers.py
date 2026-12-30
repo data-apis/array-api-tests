@@ -541,25 +541,29 @@ def multiaxis_indices(draw, shapes):
     return tuple(res)
 
 
+def split_pair(pairs):
+    """Return two strategies that draw from the same pair in each example."""
+    pair = shared(pairs)
+    return pair.map(lambda p: p[0]), pair.map(lambda p: p[1])
+
+
+def array_pairs(
+    dtype_pairs: SearchStrategy[Tuple[DataType, DataType]],
+    shape_pairs: SearchStrategy[Tuple[Shape, Shape]],
+) -> Tuple[SearchStrategy[Array], SearchStrategy[Array]]:
+    """Build two array strategies, preserving the order of both input pairs."""
+    dtype1, dtype2 = split_pair(dtype_pairs)
+    shape1, shape2 = split_pair(shape_pairs)
+    return arrays(dtype1, shape1), arrays(dtype2, shape2)
+
+
 def two_mutual_arrays(
     dtypes: Sequence[DataType] = dh.all_dtypes,
     two_shapes: SearchStrategy[Tuple[Shape, Shape]] = two_mutually_broadcastable_shapes,
 ) -> Tuple[SearchStrategy[Array], SearchStrategy[Array]]:
     if not isinstance(dtypes, Sequence):
         raise TypeError(f"{dtypes=} not a sequence")
-    dtypes = [d for d in dtypes if not isinstance(d, _UndefinedStub)]
-    assert len(dtypes) > 0  # sanity check
-    mutual_dtypes = shared(mutually_promotable_dtypes(dtypes=dtypes))
-    mutual_shapes = shared(two_shapes)
-    arrays1 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[0]),
-        shape=mutual_shapes.map(lambda pair: pair[0]),
-    )
-    arrays2 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[1]),
-        shape=mutual_shapes.map(lambda pair: pair[1]),
-    )
-    return arrays1, arrays2
+    return array_pairs(mutually_promotable_dtypes(dtypes=dtypes), two_shapes)
 
 
 @composite
