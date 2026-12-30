@@ -761,7 +761,7 @@ def test_abs(ctx, data):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_acos(x):
     repro_snippet = ph.format_snippet(f"xp.acos({x!r})")
     try:
@@ -778,7 +778,7 @@ def test_acos(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_acosh(x):
     repro_snippet = ph.format_snippet(f"xp.acosh({x!r})")
     try:
@@ -814,7 +814,7 @@ def test_add(ctx, data):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_asin(x):
     repro_snippet = ph.format_snippet(f"xp.asin({x!r})")
     try:
@@ -831,7 +831,7 @@ def test_asin(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_asinh(x):
     repro_snippet = ph.format_snippet(f"xp.asinh({x!r})")
     try:
@@ -845,7 +845,7 @@ def test_asinh(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_atan(x):
     repro_snippet = ph.format_snippet(f"xp.atan({x!r})")
     try:
@@ -877,7 +877,7 @@ def test_atan2(x1, x2):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_atanh(x):
     repro_snippet = ph.format_snippet(f"xp.atanh({x!r})")
     try:
@@ -1223,7 +1223,7 @@ def test_copysign(x1, x2):
         ph.add_note(exc, repro_snippet)
         raise
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_cos(x):
     repro_snippet = ph.format_snippet(f"xp.cos({x!r})")
     try:
@@ -1236,7 +1236,7 @@ def test_cos(x):
         ph.add_note(exc, repro_snippet)
         raise
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_cosh(x):
     repro_snippet = ph.format_snippet(f"xp.cosh({x!r})")
     try:
@@ -1310,7 +1310,7 @@ def test_equal(ctx, data):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_exp(x):
     repro_snippet = ph.format_snippet(f"xp.exp({x!r})")
     try:
@@ -1323,7 +1323,7 @@ def test_exp(x):
         ph.add_note(exc, repro_snippet)
         raise
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_expm1(x):
     repro_snippet = ph.format_snippet(f"xp.expm1({x!r})")
     try:
@@ -1570,7 +1570,7 @@ def test_less_equal(ctx, data):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_log(x):
     repro_snippet = ph.format_snippet(f"xp.log({x!r})")
     try:
@@ -1587,7 +1587,7 @@ def test_log(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_log1p(x):
     repro_snippet = ph.format_snippet(f"xp.log1p({x!r})")
     try:
@@ -1613,7 +1613,7 @@ def test_log1p(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_log2(x):
     repro_snippet = ph.format_snippet(f"xp.log2({x!r})")
     try:
@@ -1633,7 +1633,7 @@ def test_log2(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_log10(x):
     repro_snippet = ph.format_snippet(f"xp.log10({x!r})")
     try:
@@ -2023,7 +2023,7 @@ def test_sign(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_sin(x):
     repro_snippet = ph.format_snippet(f"xp.sin({x!r})")
     try:
@@ -2037,7 +2037,7 @@ def test_sin(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_sinh(x):
     repro_snippet = ph.format_snippet(f"xp.sinh({x!r})")
     try:
@@ -2066,7 +2066,7 @@ def test_square(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_sqrt(x):
     repro_snippet = ph.format_snippet(f"xp.sqrt({x!r})")
     try:
@@ -2163,7 +2163,7 @@ def test_reflected_scalar_operator(method, func_name, op, dtype, data):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_tan(x):
     repro_snippet = ph.format_snippet(f"xp.tan({x!r})")
     try:
@@ -2177,7 +2177,7 @@ def test_tan(x):
         raise
 
 
-@given(hh.arrays(dtype=hh.all_floating_dtypes(), shape=hh.shapes()))
+@given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
 def test_tanh(x):
     repro_snippet = ph.format_snippet(f"xp.tanh({x!r})")
     try:

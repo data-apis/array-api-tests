@@ -24,7 +24,7 @@ import itertools
 from typing import Tuple
 
 from .array_helpers import assert_exactly_equal, asarray
-from .hypothesis_helpers import (arrays, all_floating_dtypes, all_dtypes,
+from .hypothesis_helpers import (arrays, floating_dtypes, all_dtypes,
                                  numeric_dtypes, xps, shapes, kwargs,
                                  matrix_shapes, square_matrix_shapes,
                                  symmetric_matrices, SearchStrategy,
@@ -219,7 +219,7 @@ def test_cross(x1_x2_kw):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=square_matrix_shapes),
+    x=arrays(dtype=floating_dtypes, shape=square_matrix_shapes),
 )
 def test_det(x):
     res = linalg.det(x)
@@ -334,7 +334,7 @@ def test_eigvalsh(x):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @pytest.mark.min_version("2025.12")
-@given(x=finite_matrices(dtype=all_floating_dtypes(), shape=square_matrix_shapes, bound=10))
+@given(x=finite_matrices(dtype=floating_dtypes, shape=square_matrix_shapes, bound=10))
 def test_eig(x):
     res = linalg.eig(x)
 
@@ -369,7 +369,7 @@ def test_eig(x):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @pytest.mark.min_version("2025.12")
-@given(x=finite_matrices(dtype=all_floating_dtypes(), shape=square_matrix_shapes, bound=10))
+@given(x=finite_matrices(dtype=floating_dtypes, shape=square_matrix_shapes, bound=10))
 def test_eigvals(x):
     res = linalg.eigvals(x)
     expected_dtype = dh.complex_dtype_for(x.dtype)
@@ -501,7 +501,7 @@ matrix_power_n = shared(integers(-10, 10), key='matrix_power n')
 @given(
     # Generate any square matrix if n >= 0 but only invertible matrices if n < 0
     x=matrix_power_n.flatmap(lambda n: invertible_matrices() if n < 0 else
-                             arrays(dtype=all_floating_dtypes(),
+                             arrays(dtype=floating_dtypes,
                                         shape=square_matrix_shapes)),
     n=matrix_power_n,
 )
@@ -596,7 +596,7 @@ def test_pinv(x, kw):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=matrix_shapes()),
+    x=arrays(dtype=floating_dtypes, shape=matrix_shapes()),
     kw=kwargs(mode=sampled_from(['reduced', 'complete']))
 )
 def test_qr(x, kw):
@@ -639,7 +639,7 @@ def test_qr(x, kw):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=square_matrix_shapes),
+    x=arrays(dtype=floating_dtypes, shape=square_matrix_shapes),
 )
 def test_slogdet(x):
     res = linalg.slogdet(x)
@@ -1047,7 +1047,7 @@ max_ord = 100
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=shapes(min_side=1)),
+    x=arrays(dtype=floating_dtypes, shape=shapes(min_side=1)),
     data=data(),
 )
 def test_vector_norm(x, data):

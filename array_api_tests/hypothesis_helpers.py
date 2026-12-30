@@ -13,7 +13,7 @@ from hypothesis.strategies import (SearchStrategy, booleans, composite, floats,
                                    integers, just, lists, none, one_of,
                                    sampled_from, shared, builds, nothing, permutations)
 
-from . import _array_module as xp, api_version
+from . import _array_module as xp
 from . import array_helpers as ah
 from . import dtype_helpers as dh
 from . import shape_helpers as sh
@@ -225,19 +225,12 @@ all_int_dtypes = sampled_from(dh.all_int_dtypes)
 int_dtypes = sampled_from(dh.int_dtypes)   # signed ints
 uint_dtypes = sampled_from(dh.uint_dtypes)
 real_dtypes = sampled_from(dh.real_dtypes)
-# Warning: The hypothesis "floating_dtypes" is what we call
-# "real_floating_dtypes"
+# Unlike xps.floating_dtypes(), this includes complex dtypes from 2022.12.
 floating_dtypes = sampled_from(dh.all_float_dtypes)
 real_floating_dtypes = sampled_from(dh.real_float_dtypes)
 numeric_dtypes = sampled_from(dh.numeric_dtypes)
 # Note: this always returns complex dtypes, even if api_version < 2022.12
 complex_dtypes: SearchStrategy[Any] = sampled_from(dh.complex_dtypes) if dh.complex_dtypes else nothing()
-
-def all_floating_dtypes() -> SearchStrategy[DataType]:
-    strat = floating_dtypes
-    if api_version >= "2022.12" and not complex_dtypes.is_empty:
-        strat |= complex_dtypes
-    return strat
 
 
 # shared() allows us to draw either the function or the function name and they
