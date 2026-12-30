@@ -82,31 +82,27 @@ def from_dtype(dtype, **kwargs) -> SearchStrategy[Scalar]:
         return xps.from_dtype(dtype, **kwargs)
 
 
-@wraps(xps.arrays)
-def arrays_no_scalars(dtype, *args, elements=None, **kwargs) -> SearchStrategy[Array]:
-    """xps.arrays() without the crazy large numbers."""
+@composite
+def arrays_no_scalars(draw, dtype, shape, *, elements=None, **kwargs) -> Array:
+    """Draw an array, keeping zero-dimensional arrays intact."""
     if isinstance(dtype, SearchStrategy):
-        return dtype.flatmap(lambda d: arrays(d, *args, elements=elements, **kwargs))
+        dtype = draw(dtype)
 
     if elements is None:
         elements = from_dtype(dtype)
     elif isinstance(elements, Mapping):
         elements = from_dtype(dtype, **elements)
 
-    return xps.arrays(dtype, *args, elements=elements, **kwargs)
+    return draw(xps.arrays(dtype, shape, elements=elements, **kwargs))
 
 
-def _f(a, flag):
-    return a[()] if a.ndim==0 and flag else a
-
-
-@wraps(xps.arrays)
-def arrays(dtype, *args, elements=None, **kwargs) -> SearchStrategy[Array]:
-    """xps.arrays() without the crazy large numbers. Also draw 0D arrays or numpy scalars.
-
-    Is only relevant for numpy: on all other libraries, array[()] is no-op.
-    """
-    return builds(_f, arrays_no_scalars(dtype, *args, elements=elements, **kwargs), booleans())
+@composite
+def arrays(draw, dtype, shape, **kwargs) -> Array:
+    """Also exercise NumPy scalars by sometimes indexing a 0-D array."""
+    a = draw(arrays_no_scalars(dtype, shape, **kwargs))
+    if a.ndim == 0 and draw(booleans()):
+        return a[()]
+    return a
 
 
 _dtype_categories = [(xp.bool,), dh.uint_dtypes, dh.int_dtypes, dh.real_float_dtypes, dh.complex_dtypes]

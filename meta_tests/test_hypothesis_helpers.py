@@ -65,6 +65,21 @@ def test_from_dtype_complex_bounds(dtype, data):
     assert 2 <= value.imag <= 2.5
 
 
+@pytest.mark.parametrize("dtype", [xp.bool, st.just(xp.bool)], ids=["dtype", "strategy"])
+@given(data=st.data())
+def test_arrays_no_scalars(dtype, data):
+    x = data.draw(hh.arrays_no_scalars(dtype, ()))
+    assert type(x) is type(xp.asarray(False))
+
+
+def test_arrays_zero_dimensional():
+    array = xp.asarray(False)
+    values = hh.arrays(hh.all_dtypes, ())
+    find(values, lambda x: type(x) is type(array))
+    if type(array[()]) is not type(array):
+        find(values, lambda x: type(x) is type(array[()]))
+
+
 @given(hh.mutually_promotable_dtypes(dtypes=dh.real_float_dtypes))
 def test_mutually_promotable_dtypes(pair):
     assert pair in (
