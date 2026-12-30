@@ -25,7 +25,7 @@ from .typing import DataType
     data=st.data(),
 )
 def test_cumulative_sum(x, data):
-    axes = st.integers(-x.ndim, x.ndim - 1)
+    axes = hh.single_axis(x.ndim)
     if x.ndim == 1:
         axes = axes | st.none()
     axis = data.draw(axes, label='axis')
@@ -106,7 +106,7 @@ def test_cumulative_sum(x, data):
     data=st.data(),
 )
 def test_cumulative_prod(x, data):
-    axes = st.integers(-x.ndim, x.ndim - 1)
+    axes = hh.single_axis(x.ndim)
     if x.ndim == 1:
         axes = axes | st.none()
     axis = data.draw(axes, label='axis')

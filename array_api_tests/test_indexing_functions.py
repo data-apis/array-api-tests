@@ -20,7 +20,7 @@ def test_take(x, data):
     # * different dtypes for indices
 
     # axis is optional but only if x.ndim == 1
-    _axis_st = st.integers(-x.ndim, max(x.ndim - 1, 0))
+    _axis_st = hh.single_axis(x.ndim)
     if x.ndim == 1:
         kw = data.draw(hh.kwargs(axis=_axis_st))
     else:
@@ -82,10 +82,7 @@ def test_take_along_axis(x, data):
     # TODO
     # 3. different dtypes for indices
     # 4. "broadcast-compatible" indices
-    axis = data.draw(
-        st.integers(-x.ndim, max(x.ndim - 1, 0)) | st.none(),
-        label="axis"
-    )
+    axis = data.draw(hh.single_axis(x.ndim) | st.none(), label="axis")
     if axis is None:
         axis_kw = {}
         n_axis = x.ndim - 1

@@ -112,6 +112,25 @@ def valid_shape(shape) -> bool:
     )
 
 
+@pytest.mark.parametrize("ndim", [1, 2, 5])
+def test_single_axis(ndim):
+    axes = hh.single_axis(ndim)
+
+    @given(axes)
+    def check(axis):
+        assert -ndim <= axis < ndim
+
+    check()
+    find(axes, lambda axis: axis == -ndim)
+    find(axes, lambda axis: axis == ndim - 1)
+
+
+@given(hh.axes(0))
+def test_zero_dimensional_axes(axis):
+    assert hh.single_axis(0).is_empty
+    assert axis is None
+
+
 @given(hh.shapes())
 def test_shapes(shape):
     assert valid_shape(shape)

@@ -25,7 +25,7 @@ pytestmark = pytest.mark.unvectorized
 def test_argmax(x, data):
     kw = data.draw(
         hh.kwargs(
-            axis=st.none() | st.integers(-x.ndim, max(x.ndim - 1, 0)),
+            axis=st.none() | hh.single_axis(x.ndim),
             keepdims=st.booleans(),
         ),
         label="kw",
@@ -67,7 +67,7 @@ def test_argmax(x, data):
 def test_argmin(x, data):
     kw = data.draw(
         hh.kwargs(
-            axis=st.none() | st.integers(-x.ndim, max(x.ndim - 1, 0)),
+            axis=st.none() | hh.single_axis(x.ndim),
             keepdims=st.booleans(),
         ),
         label="kw",

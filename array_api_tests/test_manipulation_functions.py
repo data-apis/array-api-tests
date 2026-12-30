@@ -50,10 +50,7 @@ def assert_array_ndindex(
     data=st.data(),
 )
 def test_concat(dtypes, base_shape, data):
-    axis_strat = st.none()
-    ndim = len(base_shape)
-    if ndim > 0:
-        axis_strat |= st.integers(-ndim, ndim - 1)
+    axis_strat = st.none() | hh.single_axis(len(base_shape))
     kw = data.draw(
         axis_strat.flatmap(lambda a: hh.specified_kwargs(("axis", a, 0))), label="kw"
     )
@@ -197,15 +194,15 @@ class TestExpandDims:
 @given(x=hh.arrays(dtype=hh.all_dtypes, shape=hh.shapes(min_dims=1)), data=st.data())
 def test_moveaxis(x, data):
     source = data.draw(
-        st.integers(-x.ndim, x.ndim - 1) | xps.valid_tuple_axes(x.ndim), label="source"
+        hh.single_axis(x.ndim) | xps.valid_tuple_axes(x.ndim), label="source"
     )
     if isinstance(source, int):
-        destination = data.draw(st.integers(-x.ndim, x.ndim - 1), label="destination")
+        destination = data.draw(hh.single_axis(x.ndim), label="destination")
     else:
         assert isinstance(source, tuple)  # sanity check
         destination = data.draw(
             st.lists(
-                st.integers(-x.ndim, x.ndim - 1),
+                hh.single_axis(x.ndim),
                 min_size=len(source),
                 max_size=len(source),
                 unique_by=lambda n: n if n >= 0 else x.ndim + n,
@@ -251,7 +248,7 @@ def test_moveaxis(x, data):
     data=st.data(),
 )
 def test_squeeze(x, data):
-    axes = st.integers(-x.ndim, x.ndim - 1)
+    axes = hh.single_axis(x.ndim)
     axis = data.draw(
         axes
         | st.lists(axes, unique_by=lambda i: i if i >= 0 else i + x.ndim).map(tuple),
@@ -292,13 +289,7 @@ def test_squeeze(x, data):
     data=st.data(),
 )
 def test_flip(x, data):
-    if x.ndim == 0:
-        axis_strat = st.none()
-    else:
-        axis_strat = (
-            st.none() | st.integers(-x.ndim, x.ndim - 1) | xps.valid_tuple_axes(x.ndim)
-        )
-    kw = data.draw(hh.kwargs(axis=axis_strat), label="kw")
+    kw = data.draw(hh.kwargs(axis=hh.axes(x.ndim)), label="kw")
 
     repro_snippet = ph.format_snippet(f"xp.flip({x!r}, **kw) with {kw=}")
     try:
@@ -321,7 +312,7 @@ def test_flip(x, data):
     x=hh.arrays(dtype=hh.all_dtypes, shape=shared_shapes(min_dims=1)),
     axes=shared_shapes(min_dims=1).flatmap(
         lambda s: st.lists(
-            st.integers(-len(s), len(s) - 1),
+            hh.single_axis(len(s)),
             min_size=len(s),
             max_size=len(s),
             unique_by=lambda ax: ax if ax >= 0 else ax + len(s),
@@ -354,9 +345,7 @@ def test_permute_dims(x, axes):
 @given(
     x=hh.arrays(dtype=hh.all_dtypes, shape=shared_shapes(min_dims=1)),
     kw=hh.kwargs(
-        axis=st.none() | shared_shapes(min_dims=1).flatmap(
-            lambda s: st.integers(-len(s), len(s) - 1)
-        )
+        axis=st.none() | shared_shapes(min_dims=1).flatmap(lambda s: hh.single_axis(len(s)))
     ),
     data=st.data(),
 )
@@ -474,10 +463,7 @@ def test_roll(x, data):
         axis_strat = xps.valid_tuple_axes(x.ndim).filter(lambda t: len(t) == len(shift))
         kw_strat = axis_strat.map(lambda t: {"axis": t})
     else:
-        axis_strat = st.none()
-        if x.ndim != 0:
-            axis_strat |= st.integers(-x.ndim, x.ndim - 1)
-        kw_strat = hh.kwargs(axis=axis_strat)
+        kw_strat = hh.kwargs(axis=st.none() | hh.single_axis(x.ndim))
     kw = data.draw(kw_strat, label="kw")
 
     repro_snippet = ph.format_snippet(f"xp.roll({x!r},{shift!r}, **kw) with {kw=}")
@@ -511,9 +497,7 @@ def test_roll(x, data):
     shape=shared_shapes(min_dims=1),
     dtypes=hh.mutually_promotable_dtypes(None),
     kw=hh.kwargs(
-        axis=shared_shapes(min_dims=1).flatmap(
-            lambda s: st.integers(-len(s), len(s) - 1)
-        )
+        axis=shared_shapes(min_dims=1).flatmap(lambda s: hh.single_axis(len(s)))
     ),
     data=st.data(),
 )
@@ -588,7 +572,7 @@ def test_tile(x, data):
 @pytest.mark.min_version("2023.12")
 @given(x=hh.arrays(dtype=hh.all_dtypes, shape=hh.shapes(min_dims=1)), data=st.data())
 def test_unstack(x, data):
-    axis = data.draw(st.integers(min_value=-x.ndim, max_value=x.ndim - 1), label="axis")
+    axis = data.draw(hh.single_axis(x.ndim), label="axis")
     kw = data.draw(hh.specified_kwargs(("axis", axis, 0)), label="kw")
 
     repro_snippet = ph.format_snippet(f"xp.unstack({x!r}, **kw) with {kw=}")

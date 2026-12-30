@@ -637,13 +637,18 @@ def specified_kwargs(draw, *keys_values_defaults: KVD):
     return kw
 
 
+def single_axis(ndim: int) -> SearchStrategy[int]:
+    """Draw an axis index in [-ndim, ndim). A 0-D array has no axes."""
+    if ndim == 0:
+        return nothing()
+    return integers(-ndim, ndim - 1)
+
+
 def axes(ndim: int) -> SearchStrategy[Optional[Union[int, Shape]]]:
-    """Generate valid arguments for some axis keywords"""
-    axes_strats = [none()]
-    if ndim != 0:
-        axes_strats.append(integers(-ndim, ndim - 1))
-        axes_strats.append(xps.valid_tuple_axes(ndim))
-    return one_of(axes_strats)
+    """Draw None, a single axis, or a tuple of axes."""
+    if ndim == 0:
+        return none()
+    return one_of(none(), single_axis(ndim), xps.valid_tuple_axes(ndim))
 
 
 @contextmanager

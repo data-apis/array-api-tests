@@ -46,7 +46,7 @@ def test_argsort(x, data):
 
     kw = data.draw(
         hh.kwargs(
-            axis=st.integers(-x.ndim, x.ndim - 1),
+            axis=hh.single_axis(x.ndim),
             descending=st.booleans(),
             stable=st.booleans(),
         ),
@@ -113,7 +113,7 @@ def test_sort(x, data):
 
     kw = data.draw(
         hh.kwargs(
-            axis=st.integers(-x.ndim, x.ndim - 1),
+            axis=hh.single_axis(x.ndim),
             descending=st.booleans(),
             stable=st.booleans(),
         ),

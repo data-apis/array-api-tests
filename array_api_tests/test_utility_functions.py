@@ -82,10 +82,7 @@ def test_any(x, data):
     data=st.data(),
 )
 def test_diff(x, data):
-    axis = data.draw(
-        st.integers(-x.ndim, max(x.ndim - 1, 0)) | st.none(),
-        label="axis"
-    )
+    axis = data.draw(hh.single_axis(x.ndim) | st.none(), label="axis")
     if axis is None:
         axis_kw = {"axis": -1}
         n_axis = x.ndim - 1
@@ -122,10 +119,7 @@ def test_diff(x, data):
     data=st.data(),
 )
 def test_diff_append_prepend(x, data):
-    axis = data.draw(
-        st.integers(-x.ndim, max(x.ndim - 1, 0)) | st.none(),
-        label="axis"
-    )
+    axis = data.draw(hh.single_axis(x.ndim) | st.none(), label="axis")
     if axis is None:
         axis_kw = {"axis": -1}
         n_axis = x.ndim - 1
