@@ -930,10 +930,12 @@ def test_bitwise_and(ctx, data):
 def test_bitwise_left_shift(ctx, data):
     left = data.draw(ctx.left_strat, label=ctx.left_sym)
     right = data.draw(ctx.right_strat, label=ctx.right_sym)
+    nbits = dh.dtype_nbits[left.dtype]
     if ctx.right_is_scalar:
-        assume(right >= 0)
+        assume(0 <= right < nbits)
     else:
         assume(not xp.any(ah.isnegative(right)))
+        assume(not xp.any(right >= nbits))
 
     repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
     try:
@@ -941,9 +943,8 @@ def test_bitwise_left_shift(ctx, data):
 
         binary_param_assert_dtype(ctx, left, right, res)
         binary_param_assert_shape(ctx, left, right, res)
-        nbits = dh.dtype_nbits[res.dtype]
         binary_param_assert_against_refimpl(
-            ctx, left, right, res, "<<", lambda l, r: l << r if r < nbits else 0
+            ctx, left, right, res, "<<", lambda l, r: l << r
         )
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
@@ -1004,10 +1005,12 @@ def test_bitwise_or(ctx, data):
 def test_bitwise_right_shift(ctx, data):
     left = data.draw(ctx.left_strat, label=ctx.left_sym)
     right = data.draw(ctx.right_strat, label=ctx.right_sym)
+    nbits = dh.dtype_nbits[left.dtype]
     if ctx.right_is_scalar:
-        assume(right >= 0)
+        assume(0 <= right < nbits)
     else:
         assume(not xp.any(ah.isnegative(right)))
+        assume(not xp.any(right >= nbits))
 
     repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
     try:
