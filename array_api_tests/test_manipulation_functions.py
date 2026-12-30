@@ -15,15 +15,6 @@ from . import xps
 from .typing import Array, Shape
 
 
-def shared_shapes(*args, **kwargs) -> st.SearchStrategy[Shape]:
-    key = "shape"
-    if args:
-        key += " " + " ".join(args)
-    if kwargs:
-        key += " " + ph.fmt_kw(kwargs)
-    return st.shared(hh.shapes(*args, **kwargs), key="shape")
-
-
 def assert_array_ndindex(
     func_name: str,
     x: Array,
@@ -119,16 +110,16 @@ def test_concat(dtypes, base_shape, data):
         raise
 
 
+def expand_dims_axis(ndim):
+    # Exercise both valid and out-of-bounds axes.
+    return st.integers(-2 * (ndim + 1), 2 * ndim)
+
+
 class TestExpandDims:
     @pytest.mark.unvectorized
-    @given(
-        x=hh.arrays(dtype=hh.all_dtypes, shape=shared_shapes()),
-        axis=shared_shapes().flatmap(
-            # Generate both valid and invalid axis
-            lambda s: st.integers(2 * (-len(s) - 1), 2 * len(s))
-        ),
-    )
-    def test_expand_dims(self, x, axis):
+    @given(x=hh.arrays(hh.all_dtypes, hh.shapes()), data=st.data())
+    def test_expand_dims(self, x, data):
+        axis = data.draw(expand_dims_axis(x.ndim), label="axis")
         if axis < -x.ndim - 1 or axis > x.ndim:
             with pytest.raises(IndexError):
                 xp.expand_dims(x, axis=axis)
@@ -154,17 +145,16 @@ class TestExpandDims:
             raise
 
     @pytest.mark.min_version("2025.12")
-    @given(
-        x=hh.arrays(dtype=hh.all_dtypes, shape=shared_shapes(max_dims=4)),
-        axes=shared_shapes().flatmap(
-            lambda s: st.lists(
-                st.integers(2*(-len(s)-1), 2*len(s)),
-                min_size=0 if len(s)==0 else 1,
-                max_size=len(s)
-            ).map(tuple)
+    @given(x=hh.arrays(hh.all_dtypes, hh.shapes(max_dims=4)), data=st.data())
+    def test_expand_dims_tuples(self, x, data):
+        axes = data.draw(
+            hh.tuples(
+                expand_dims_axis(x.ndim),
+                min_size=0 if x.ndim == 0 else 1,
+                max_size=x.ndim,
+            ),
+            label="axes",
         )
-    )
-    def test_expand_dims_tuples(self, x, axes):
         # normalize the axes
         y_ndim = x.ndim + len(axes)
         n_axes = tuple(ax + y_ndim if ax < 0 else ax for ax in axes)
@@ -308,18 +298,9 @@ def test_flip(x, data):
 
 
 @pytest.mark.unvectorized
-@given(
-    x=hh.arrays(dtype=hh.all_dtypes, shape=shared_shapes(min_dims=1)),
-    axes=shared_shapes(min_dims=1).flatmap(
-        lambda s: st.lists(
-            hh.single_axis(len(s)),
-            min_size=len(s),
-            max_size=len(s),
-            unique_by=lambda ax: ax if ax >= 0 else ax + len(s),
-        ).map(tuple)
-    ),
-)
-def test_permute_dims(x, axes):
+@given(x=hh.arrays(hh.all_dtypes, hh.shapes(min_dims=1)), data=st.data())
+def test_permute_dims(x, data):
+    axes = data.draw(xps.valid_tuple_axes(x.ndim, min_size=x.ndim), label="axes")
     repro_snippet = ph.format_snippet(f"xp.permute_dims({x!r},{axes!r})")
     try:
         out = xp.permute_dims(x, axes)
@@ -342,14 +323,9 @@ def test_permute_dims(x, axes):
         raise
 
 @pytest.mark.min_version("2023.12")
-@given(
-    x=hh.arrays(dtype=hh.all_dtypes, shape=shared_shapes(min_dims=1)),
-    kw=hh.kwargs(
-        axis=st.none() | shared_shapes(min_dims=1).flatmap(lambda s: hh.single_axis(len(s)))
-    ),
-    data=st.data(),
-)
-def test_repeat(x, kw, data):
+@given(x=hh.arrays(hh.all_dtypes, hh.shapes(min_dims=1)), data=st.data())
+def test_repeat(x, data):
+    kw = data.draw(hh.kwargs(axis=st.none() | hh.single_axis(x.ndim)), label="kw")
     shape = x.shape
     axis = kw.get("axis", None)
     size = math.prod(shape) if axis is None else shape[axis]
@@ -451,7 +427,7 @@ def roll_ndindex(shape: Shape, shifts: Tuple[int], axes: Tuple[int]) -> Iterator
 
 
 @pytest.mark.unvectorized
-@given(hh.arrays(dtype=hh.all_dtypes, shape=shared_shapes()), st.data())
+@given(hh.arrays(dtype=hh.all_dtypes, shape=hh.shapes()), st.data())
 def test_roll(x, data):
     shift_strat = st.integers(-hh.MAX_ARRAY_SIZE, hh.MAX_ARRAY_SIZE)
     if x.ndim > 0:
@@ -460,7 +436,7 @@ def test_roll(x, data):
         ).map(tuple)
     shift = data.draw(shift_strat, label="shift")
     if isinstance(shift, tuple):
-        axis_strat = xps.valid_tuple_axes(x.ndim).filter(lambda t: len(t) == len(shift))
+        axis_strat = xps.valid_tuple_axes(x.ndim, min_size=len(shift), max_size=len(shift))
         kw_strat = axis_strat.map(lambda t: {"axis": t})
     else:
         kw_strat = hh.kwargs(axis=st.none() | hh.single_axis(x.ndim))
@@ -494,14 +470,12 @@ def test_roll(x, data):
 
 @pytest.mark.unvectorized
 @given(
-    shape=shared_shapes(min_dims=1),
+    shape=hh.shapes(min_dims=1),
     dtypes=hh.mutually_promotable_dtypes(None),
-    kw=hh.kwargs(
-        axis=shared_shapes(min_dims=1).flatmap(lambda s: hh.single_axis(len(s)))
-    ),
     data=st.data(),
 )
-def test_stack(shape, dtypes, kw, data):
+def test_stack(shape, dtypes, data):
+    kw = data.draw(hh.kwargs(axis=hh.single_axis(len(shape))), label="kw")
     arrays = []
     for i, dtype in enumerate(dtypes, 1):
         x = data.draw(hh.arrays(dtype=dtype, shape=shape), label=f"x{i}")
