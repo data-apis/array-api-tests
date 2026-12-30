@@ -170,16 +170,10 @@ def cross_args(draw, dtype_objects=dh.real_dtypes):
         shape2[axis] = 3
         shape2 = tuple(shape2)
 
-    mutual_dtypes = shared(mutually_promotable_dtypes(dtypes=dtype_objects))
-    arrays1 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[0]),
-        shape=shape1,
-    )
-    arrays2 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[1]),
-        shape=shape2,
-    )
-    return draw(arrays1), draw(arrays2), kw
+    dtype1, dtype2 = draw(mutually_promotable_dtypes(dtypes=dtype_objects))
+    x1 = draw(arrays(dtype1, shape1))
+    x2 = draw(arrays(dtype2, shape2))
+    return x1, x2, kw
 
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
