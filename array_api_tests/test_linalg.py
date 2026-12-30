@@ -24,17 +24,17 @@ import itertools
 from typing import Tuple
 
 from .array_helpers import assert_exactly_equal, asarray
-from .hypothesis_helpers import (arrays, all_floating_dtypes, all_dtypes,
+from .hypothesis_helpers import (arrays, floating_dtypes, all_dtypes,
                                  numeric_dtypes, xps, shapes, kwargs,
                                  matrix_shapes, square_matrix_shapes,
                                  symmetric_matrices, SearchStrategy,
                                  positive_definite_matrices, MAX_ARRAY_SIZE,
                                  invertible_matrices, two_mutual_arrays,
                                  mutually_promotable_dtypes, one_d_shapes,
-                                 two_mutually_broadcastable_shapes,
+                                 two_mutually_broadcastable_shapes, split_pair,
                                  mutually_broadcastable_shapes,
                                  SQRT_MAX_ARRAY_SIZE, finite_matrices,
-                                 rtol_shared_matrix_shapes, rtols, axes)
+                                 rtol_shared_matrix_shapes, rtols, reduction_args)
 from . import dtype_helpers as dh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
@@ -170,16 +170,10 @@ def cross_args(draw, dtype_objects=dh.real_dtypes):
         shape2[axis] = 3
         shape2 = tuple(shape2)
 
-    mutual_dtypes = shared(mutually_promotable_dtypes(dtypes=dtype_objects))
-    arrays1 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[0]),
-        shape=shape1,
-    )
-    arrays2 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[1]),
-        shape=shape2,
-    )
-    return draw(arrays1), draw(arrays2), kw
+    dtype1, dtype2 = draw(mutually_promotable_dtypes(dtypes=dtype_objects))
+    x1 = draw(arrays(dtype1, shape1))
+    x2 = draw(arrays(dtype2, shape2))
+    return x1, x2, kw
 
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
@@ -219,7 +213,7 @@ def test_cross(x1_x2_kw):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=square_matrix_shapes),
+    x=arrays(dtype=floating_dtypes, shape=square_matrix_shapes),
 )
 def test_det(x):
     res = linalg.det(x)
@@ -334,7 +328,7 @@ def test_eigvalsh(x):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @pytest.mark.min_version("2025.12")
-@given(x=finite_matrices(dtype=all_floating_dtypes(), shape=square_matrix_shapes, bound=10))
+@given(x=finite_matrices(dtype=floating_dtypes, shape=square_matrix_shapes, bound=10))
 def test_eig(x):
     res = linalg.eig(x)
 
@@ -369,7 +363,7 @@ def test_eig(x):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @pytest.mark.min_version("2025.12")
-@given(x=finite_matrices(dtype=all_floating_dtypes(), shape=square_matrix_shapes, bound=10))
+@given(x=finite_matrices(dtype=floating_dtypes, shape=square_matrix_shapes, bound=10))
 def test_eigvals(x):
     res = linalg.eigvals(x)
     expected_dtype = dh.complex_dtype_for(x.dtype)
@@ -501,7 +495,7 @@ matrix_power_n = shared(integers(-10, 10), key='matrix_power n')
 @given(
     # Generate any square matrix if n >= 0 but only invertible matrices if n < 0
     x=matrix_power_n.flatmap(lambda n: invertible_matrices() if n < 0 else
-                             arrays(dtype=all_floating_dtypes(),
+                             arrays(dtype=floating_dtypes,
                                         shape=square_matrix_shapes)),
     n=matrix_power_n,
 )
@@ -596,7 +590,7 @@ def test_pinv(x, kw):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=matrix_shapes()),
+    x=arrays(dtype=floating_dtypes, shape=matrix_shapes()),
     kw=kwargs(mode=sampled_from(['reduced', 'complete']))
 )
 def test_qr(x, kw):
@@ -639,7 +633,7 @@ def test_qr(x, kw):
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=square_matrix_shapes),
+    x=arrays(dtype=floating_dtypes, shape=square_matrix_shapes),
 )
 def test_slogdet(x):
     res = linalg.slogdet(x)
@@ -690,23 +684,18 @@ def solve_args() -> Tuple[SearchStrategy[Array], SearchStrategy[Array]]:
     of shape (..., M, M), and x2 is either shape (M,) or (..., M, K),
     where the ... parts of x1 and x2 are broadcast compatible.
     """
-    mutual_dtypes = shared(mutually_promotable_dtypes(dtypes=dh.all_float_dtypes))
-
-    stack_shapes = shared(two_mutually_broadcastable_shapes)
-    # Don't worry about dtypes since all floating dtypes are type promotable
-    # with each other.
-    x1 = shared(invertible_matrices(
-        stack_shapes=stack_shapes.map(lambda pair: pair[0]),
-        dtypes=mutual_dtypes.map(lambda pair: pair[0])))
+    dtype1, dtype2 = split_pair(mutually_promotable_dtypes(dtypes=dh.all_float_dtypes))
+    stack1, stack2 = split_pair(two_mutually_broadcastable_shapes)
+    x1 = shared(invertible_matrices(stack_shapes=stack1, dtypes=dtype1))
 
     @composite
     def _x2_shapes(draw):
-        base_shape = draw(stack_shapes)[1] + draw(x1).shape[-1:]
+        base_shape = draw(stack2) + draw(x1).shape[-1:]
         end = draw(integers(0, SQRT_MAX_ARRAY_SIZE // max(math.prod(base_shape), 1)))
         return base_shape + (end,)
 
     x2_shapes = one_of(x1.map(lambda x: (x.shape[-1],)), _x2_shapes())
-    x2 = arrays(shape=x2_shapes, dtype=mutual_dtypes.map(lambda pair: pair[1]))
+    x2 = arrays(shape=x2_shapes, dtype=dtype2)
     return x1, x2
 
 @pytest.mark.unvectorized
@@ -942,16 +931,13 @@ def test_tensordot(x1, x2, kw):
 def test_trace(x, kw):
     res = linalg.trace(x, **kw)
 
-    dtype = kw.get("dtype", None)
-    expected_dtype = dh.accumulation_result_dtype(x.dtype, dtype)
-    if expected_dtype is None:
-        # If a default uint cannot exist (i.e. in PyTorch which doesn't support
-        # uint32 or uint64), we skip testing the output dtype.
-        # See https://github.com/data-apis/array-api-tests/issues/160
-        if x.dtype in dh.uint_dtypes:
-            assert dh.is_int_dtype(res.dtype)  # sanity check
-    elif api_version < "2023.12":  # TODO: update dtype assertion for >2023.12 - see #234
-        ph.assert_dtype("trace", in_dtype=x.dtype, out_dtype=res.dtype, expected=expected_dtype)
+    ph.assert_accumulation_dtype(
+        "trace",
+        in_dtype=x.dtype,
+        out_dtype=res.dtype,
+        dtype_kwarg=kw.get("dtype"),
+        check_exact=api_version < "2023.12",  # TODO: update for newer versions (#234)
+    )
 
     n, m = x.shape[-2:]
     ph.assert_result_shape('trace', x.shape, res.shape, expected=x.shape[:-2])
@@ -1047,29 +1033,24 @@ max_ord = 100
 @pytest.mark.unvectorized
 @pytest.mark.xp_extension('linalg')
 @given(
-    x=arrays(dtype=all_floating_dtypes(), shape=shapes(min_side=1)),
+    x=arrays(dtype=floating_dtypes, shape=shapes(min_side=1)),
     data=data(),
 )
 def test_vector_norm(x, data):
-    kw = data.draw(
-        # We use data because axes is parameterized on x.ndim
-        kwargs(axis=axes(x.ndim),
-               keepdims=booleans(),
-               ord=one_of(
-                   sampled_from([2, 1, 0, -1, -2, float("inf"), float("-inf")]),
-                   integers(-max_ord, max_ord),
-                   floats(-max_ord, max_ord),
-               )), label="kw")
-
+    kw, _axes, keepdims = data.draw(
+        reduction_args(
+            x.ndim,
+            ord=one_of(
+                sampled_from([2, 1, 0, -1, -2, float("inf"), float("-inf")]),
+                integers(-max_ord, max_ord),
+                floats(-max_ord, max_ord),
+            ),
+        ),
+        label="reduction",
+    )
 
     res = linalg.vector_norm(x, **kw)
-    axis = kw.get('axis', None)
-    keepdims = kw.get('keepdims', False)
     # TODO: Check that the ord values give the correct norms.
-    # ord = kw.get('ord', 2)
-
-    _axes = sh.normalize_axis(axis, x.ndim)
-
     ph.assert_keepdimable_shape('linalg.vector_norm', out_shape=res.shape,
                                 in_shape=x.shape, axes=_axes,
                                 keepdims=keepdims, kw=kw)

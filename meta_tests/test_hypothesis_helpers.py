@@ -1,8 +1,8 @@
-from math import prod
+from math import isfinite, prod, sqrt
 from typing import Type
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import find, given, settings
 from hypothesis import strategies as st
 from hypothesis.errors import Unsatisfiable
 
@@ -10,12 +10,74 @@ from array_api_tests import _array_module as xp
 from array_api_tests import array_helpers as ah
 from array_api_tests import dtype_helpers as dh
 from array_api_tests import hypothesis_helpers as hh
-from array_api_tests import shape_helpers as sh
 from array_api_tests import xps
 from array_api_tests ._array_module import _UndefinedStub
 
 UNDEFINED_DTYPES = any(isinstance(d, _UndefinedStub) for d in dh.all_dtypes)
 pytestmark = [pytest.mark.skipif(UNDEFINED_DTYPES, reason="undefined dtypes")]
+
+
+@pytest.mark.skipif(xp.int8 not in dh.int_dtypes, reason="int8 unavailable")
+@pytest.mark.parametrize(
+    "bounds, lo, hi",
+    [
+        ({}, -11, 11),
+        ({"min_value": None}, -128, 11),
+        ({"max_value": None}, -11, 127),
+        ({"min_value": None, "max_value": None}, -128, 127),
+        ({"min_value": 20, "max_value": 30}, 20, 30),
+    ],
+)
+def test_from_dtype_bounds(bounds, lo, hi):
+    values = hh.from_dtype(xp.int8, **bounds)
+
+    @given(values)
+    def check(value):
+        assert lo <= value <= hi
+
+    check()
+    # A narrower strategy would also pass the containment check.
+    find(values, lambda x: x == lo)
+    find(values, lambda x: x == hi)
+
+
+@pytest.mark.parametrize("dtype", dh.real_float_dtypes)
+def test_from_dtype_full_finite_range(dtype):
+    values = hh.from_dtype(
+        dtype, min_value=None, max_value=None, allow_nan=False, allow_infinity=False
+    )
+
+    @given(values)
+    def check(value):
+        assert isfinite(value)
+
+    check()
+    threshold = 2 * sqrt(dh.dtype_ranges[dtype].max)
+    find(values, lambda x: isfinite(x) and abs(x) > threshold)
+
+
+@pytest.mark.parametrize("dtype", dh.complex_dtypes)
+@given(data=st.data())
+def test_from_dtype_complex_bounds(dtype, data):
+    value = data.draw(hh.from_dtype(dtype, min_value=2, max_value=2.5), label="value")
+    assert 2 <= value.real <= 2.5
+    assert 2 <= value.imag <= 2.5
+
+
+@pytest.mark.parametrize("dtype", [xp.bool, st.just(xp.bool)], ids=["dtype", "strategy"])
+@given(data=st.data())
+def test_arrays_no_scalars(dtype, data):
+    x = data.draw(hh.arrays_no_scalars(dtype, ()))
+    assert type(x) is type(xp.asarray(False))
+
+
+def test_arrays_zero_dimensional():
+    array = xp.asarray(False)
+    values = hh.arrays(hh.all_dtypes, ())
+    find(values, lambda x: type(x) is type(array))
+    if type(array[()]) is not type(array):
+        find(values, lambda x: type(x) is type(array[()]))
+
 
 @given(hh.mutually_promotable_dtypes(dtypes=dh.real_float_dtypes))
 def test_mutually_promotable_dtypes(pair):
@@ -49,6 +111,36 @@ def valid_shape(shape) -> bool:
     )
 
 
+@pytest.mark.parametrize("ndim", [1, 2, 5])
+def test_single_axis(ndim):
+    axes = hh.single_axis(ndim)
+
+    @given(axes)
+    def check(axis):
+        assert -ndim <= axis < ndim
+
+    check()
+    find(axes, lambda axis: axis == -ndim)
+    find(axes, lambda axis: axis == ndim - 1)
+
+
+@given(hh.axes(0))
+def test_zero_dimensional_axes(axis):
+    assert hh.single_axis(0).is_empty
+    assert axis is None
+
+
+def test_reduction_args():
+    args = hh.reduction_args(3, axis=st.just((-1, 0)), ord=st.just(2))
+    assert find(args, lambda r: not r[0]) == ({}, (0, 1, 2), False)
+
+    kw = {"axis": (-1, 0), "keepdims": True, "ord": 2}
+    assert find(args, lambda r: r[0] == kw) == (kw, (2, 0), True)
+
+    kw = {"axis": (), "keepdims": False}
+    assert find(hh.reduction_args(3), lambda r: r[0] == kw) == (kw, (), False)
+
+
 @given(hh.shapes())
 def test_shapes(shape):
     assert valid_shape(shape)
@@ -60,11 +152,16 @@ def test_two_mutually_broadcastable_shapes(pair):
         assert valid_shape(shape)
 
 
-@given(hh.two_broadcastable_shapes())
-def test_two_broadcastable_shapes(pair):
-    for shape in pair:
-        assert valid_shape(shape)
-    assert sh.broadcast_shapes(pair[0], pair[1]) == pair[0]
+@given(data=st.data())
+def test_array_pairs(data):
+    dtypes = [(xp.bool, dh.default_int), (dh.default_int, dh.default_float)]
+    shapes = [((), (1,)), ((2,), (3,))]
+    left, right = hh.array_pairs(st.sampled_from(dtypes), st.sampled_from(shapes))
+
+    x2 = data.draw(right)
+    x1 = data.draw(left)
+    assert (x1.dtype, x2.dtype) in dtypes
+    assert (x1.shape, x2.shape) in shapes
 
 
 @given(*hh.two_mutual_arrays())

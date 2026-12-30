@@ -19,6 +19,7 @@ __all__ = [
     "is_pos_zero",
     "is_neg_zero",
     "assert_dtype",
+    "assert_accumulation_dtype",
     "assert_kw_dtype",
     "assert_default_float",
     "assert_default_int",
@@ -156,6 +157,24 @@ def assert_dtype(
         f"[{func_name}({f_in_dtypes})]"
     )
     assert out_dtype == expected, msg
+
+
+def assert_accumulation_dtype(
+    func_name: str,
+    *,
+    in_dtype: DataType,
+    out_dtype: DataType,
+    dtype_kwarg: Optional[DataType],
+    check_exact: bool = True,
+):
+    """Check the result dtype, including backends without a default unsigned dtype."""
+    expected = dh.accumulation_result_dtype(in_dtype, dtype_kwarg)
+    if expected is None:
+        # Some backends lack an unsigned counterpart to the default integer (#106).
+        if in_dtype in dh.uint_dtypes:
+            assert dh.is_int_dtype(out_dtype)
+    elif check_exact:
+        assert_dtype(func_name, in_dtype=in_dtype, out_dtype=out_dtype, expected=expected)
 
 
 def assert_float_to_complex_dtype(
