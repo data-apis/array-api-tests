@@ -116,13 +116,9 @@ def test_getitem(shape, dtype, data):
     data=st.data(),
 )
 def test_setitem(shape, dtypes, data):
-    zero_sided = any(side == 0 for side in shape)
-    if zero_sided:
-        x = xp.zeros(shape, dtype=dtypes.result_dtype)
-    else:
-        obj = data.draw(scalar_objects(dtypes.result_dtype, shape), label="obj")
-        x = xp.asarray(obj, dtype=dtypes.result_dtype)
-    note(f"{x=}")
+    x = data.draw(
+        hh.arrays_no_scalars(dtype=dtypes.result_dtype, shape=shape), label="x"
+    )
     key = data.draw(xps.indices(shape=shape), label="key")
     _key = normalize_key(key, shape)
     axes_indices, out_shape = get_indexed_axes_and_out_shape(_key, shape)
@@ -269,7 +265,7 @@ def test_setitem_masking(shape, data):
 @pytest.mark.min_version("2024.12")
 @pytest.mark.unvectorized
 @pytest.mark.parametrize("idx_max_dims", [1, None])
-@given(shape=hh.shapes(min_dims=2), data=st.data())
+@given(shape=hh.shapes(min_dims=2, min_side=1, max_side=5), data=st.data())
 def test_getitem_arrays_and_ints_1(shape, data, idx_max_dims):
     # min_dims=2 : test multidim `x` arrays
     # index arrays are 1D for idx_max_dims=1 and multidim for idx_max_dims=None
@@ -279,7 +275,7 @@ def test_getitem_arrays_and_ints_1(shape, data, idx_max_dims):
 @pytest.mark.min_version("2024.12")
 @pytest.mark.unvectorized
 @pytest.mark.parametrize("idx_max_dims", [1, None])
-@given(shape=hh.shapes(min_dims=1), data=st.data())
+@given(shape=hh.shapes(min_dims=1, min_side=1, max_side=5), data=st.data())
 def test_getitem_arrays_and_ints_2(shape, data, idx_max_dims):
     # min_dims=1 : favor 1D `x` arrays
     # index arrays are 1D for idx_max_dims=1 and multidim for idx_max_dims=None
@@ -287,25 +283,22 @@ def test_getitem_arrays_and_ints_2(shape, data, idx_max_dims):
 
 
 def _test_getitem_arrays_and_ints(shape, data, idx_max_dims):
-    assume((len(shape) > 0) and all(sh > 0 for sh in shape))
-
     dtype = xp.int32
-    obj = data.draw(scalar_objects(dtype, shape), label="obj")
-    x = xp.asarray(obj, dtype=dtype)
+    x = data.draw(hh.arrays(dtype=dtype, shape=shape), label="x")
 
     # draw a mix of ints and index arrays
     arr_index = [data.draw(st.booleans()) for _ in range(len(shape))]
-    assume(sum(arr_index) > 0)
+    n_arrays = sum(arr_index)
+    assume(n_arrays > 0)
 
     # draw shapes for index arrays: max_dims=1 ==> 1D indexing arrays ONLY
     #                               max_dims=None ==> multidim indexing arrays
-    if sum(arr_index) > 0:
-        index_shapes = data.draw(
-            hh.mutually_broadcastable_shapes(
-                sum(arr_index), min_dims=1, max_dims=idx_max_dims, min_side=1
-            )
+    index_shapes = data.draw(
+        hh.mutually_broadcastable_shapes(
+            n_arrays, min_dims=1, max_dims=idx_max_dims, min_side=1
         )
-        index_shapes = list(index_shapes)
+    )
+    index_shapes = list(index_shapes)
 
     # prepare the indexing tuple, a mix of integer indices and index arrays
     key = []
@@ -313,7 +306,7 @@ def _test_getitem_arrays_and_ints(shape, data, idx_max_dims):
         if typ:
             # draw an array index
             this_idx = data.draw(
-                xps.arrays(
+                hh.arrays(
                     dtype,
                     shape=index_shapes.pop(),
                     elements=st.integers(0, shape[i]-1)
