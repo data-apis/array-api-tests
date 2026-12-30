@@ -191,13 +191,8 @@ def test_moveaxis(x, data):
     else:
         assert isinstance(source, tuple)  # sanity check
         destination = data.draw(
-            st.lists(
-                hh.single_axis(x.ndim),
-                min_size=len(source),
-                max_size=len(source),
-                unique_by=lambda n: n if n >= 0 else x.ndim + n,
-            ).map(tuple),
-            label="destination"
+            xps.valid_tuple_axes(x.ndim, min_size=len(source), max_size=len(source)),
+            label="destination",
         )
 
     repro_snippet = ph.format_snippet(f"xp.moveaxis({x!r}, {source!r}, {destination!r})")
@@ -238,15 +233,10 @@ def test_moveaxis(x, data):
     data=st.data(),
 )
 def test_squeeze(x, data):
-    axes = hh.single_axis(x.ndim)
     axis = data.draw(
-        axes
-        | st.lists(axes, unique_by=lambda i: i if i >= 0 else i + x.ndim).map(tuple),
-        label="axis",
+        hh.single_axis(x.ndim) | xps.valid_tuple_axes(x.ndim), label="axis"
     )
-
-    axes = (axis,) if isinstance(axis, int) else axis
-    axes = sh.normalize_axis(axes, x.ndim)
+    axes = sh.normalize_axis(axis, x.ndim)
 
     squeezable_axes = [i for i, side in enumerate(x.shape) if side == 1]
     if any(i not in squeezable_axes for i in axes):
