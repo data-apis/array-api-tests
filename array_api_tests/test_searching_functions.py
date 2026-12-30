@@ -235,30 +235,35 @@ def test_where(shapes, dtypes, data):
         raise
 
 
-@pytest.mark.min_version("2023.12")
-@given(data=st.data())
-def test_searchsorted(data):
-    # TODO: Allow different dtypes for x1 and x2
-    x1_dtype = data.draw(st.sampled_from(dh.real_dtypes))
-    _x1 = data.draw(
+def _draw_searchsorted_inputs(data):
+    dtype = data.draw(hh.real_dtypes)
+    values = data.draw(
         st.lists(
-            hh.from_dtype(x1_dtype, **hh.full_range, **hh.finite),
+            hh.from_dtype(dtype, **hh.full_range, **hh.finite),
             min_size=1,
-            unique=True
+            unique=True,
         ),
-        label="_x1",
+        label="values",
     )
-    x1 = xp.asarray(_x1, dtype=x1_dtype)
+    x1 = xp.asarray(values, dtype=dtype)
     if data.draw(st.booleans(), label="use sorter?"):
         sorter = xp.argsort(x1)
     else:
         sorter = None
         x1 = xp.sort(x1)
     note(f"{x1=}")
+    kw = data.draw(hh.kwargs(side=st.sampled_from(["left", "right"])))
+    return x1, values, sorter, kw
 
+
+@pytest.mark.min_version("2023.12")
+@given(data=st.data())
+def test_searchsorted(data):
+    # TODO: Allow different dtypes for x1 and x2
+    x1, values, sorter, kw = _draw_searchsorted_inputs(data)
     x2 = data.draw(
-        st.lists(st.sampled_from(_x1), unique=True, min_size=1).map(
-            lambda o: xp.asarray(o, dtype=x1_dtype)
+        st.lists(st.sampled_from(values), unique=True, min_size=1).map(
+            lambda o: xp.asarray(o, dtype=x1.dtype)
         ),
         label="x2",
     )
@@ -266,8 +271,6 @@ def test_searchsorted(data):
     factors = hh._factorize(x2.shape[0])
     if len(factors) > 1:
         x2 = xp.reshape(x2, tuple(factors))
-
-    kw = data.draw(hh.kwargs(side=st.sampled_from(["left", "right"])))
 
     repro_snippet = ph.format_snippet(
         f"xp.searchsorted({x1!r}, {x2!r}, sorter={sorter!r}, **kw) with {kw=}"
@@ -291,28 +294,8 @@ def test_searchsorted(data):
 @pytest.mark.min_version("2025.12")
 @given(data=st.data())
 def test_searchsorted_with_scalars(data):
-    # TODO: deduplicate with test_searchorted above
+    x1, _, sorter, kw = _draw_searchsorted_inputs(data)
 
-    # 1. draw x1, sorter and side exactly the same as in test_searchsorted
-    x1_dtype = data.draw(st.sampled_from(dh.real_dtypes))
-    _x1 = data.draw(
-        st.lists(
-            hh.from_dtype(x1_dtype, **hh.full_range, **hh.finite),
-            min_size=1,
-            unique=True
-        ),
-        label="_x1",
-    )
-    x1 = xp.asarray(_x1, dtype=x1_dtype)
-    if data.draw(st.booleans(), label="use sorter?"):
-        sorter = xp.argsort(x1)
-    else:
-        sorter = None
-        x1 = xp.sort(x1)
-
-    kw = data.draw(hh.kwargs(side=st.sampled_from(["left", "right"])))
-
-    # 2. draw x2, a real-valued scalar
     # - for a float-dtype x1 array, draw python ints or floats
     # - for an integer-dtype x1 array, draw an in-range python int
     dt_for_x2 = [x1.dtype]
@@ -325,7 +308,6 @@ def test_searchsorted_with_scalars(data):
         label="x2",
     )
 
-    # 3. testing: similar to test_searchsorted, modulo `out.shape == ()`
     repro_snippet = ph.format_snippet(
         f"xp.searchsorted({x1!r}, {x2!r}, sorter={sorter!r}, **kw) with {kw = }"
     )
