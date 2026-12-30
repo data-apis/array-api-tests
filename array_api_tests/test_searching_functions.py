@@ -14,22 +14,27 @@ from . import shape_helpers as sh
 pytestmark = pytest.mark.unvectorized
 
 
-@given(
-    x=hh.arrays(
-        dtype=hh.real_dtypes,
-        shape=hh.shapes(min_dims=1, min_side=1),
-        elements={"allow_nan": False},
-    ),
-    data=st.data(),
-)
-def test_argmax(x, data):
-    kw = data.draw(
+@st.composite
+def argmin_argmax_inputs(draw):
+    x = draw(
+        hh.arrays(
+            dtype=hh.real_dtypes,
+            shape=hh.shapes(min_dims=1, min_side=1),
+            elements={"allow_nan": False},
+        )
+    )
+    kw = draw(
         hh.kwargs(
             axis=st.none() | hh.single_axis(x.ndim),
             keepdims=st.booleans(),
-        ),
-        label="kw",
+        )
     )
+    return x, kw
+
+
+@given(argmin_argmax_inputs())
+def test_argmax(inputs):
+    x, kw = inputs
     keepdims = kw.get("keepdims", False)
 
     repro_snippet = ph.format_snippet(f"xp.argmax({x!r}, **kw) with {kw = }")
@@ -56,22 +61,9 @@ def test_argmax(x, data):
         raise
 
 
-@given(
-    x=hh.arrays(
-        dtype=hh.real_dtypes,
-        shape=hh.shapes(min_dims=1, min_side=1),
-        elements={"allow_nan": False},
-    ),
-    data=st.data(),
-)
-def test_argmin(x, data):
-    kw = data.draw(
-        hh.kwargs(
-            axis=st.none() | hh.single_axis(x.ndim),
-            keepdims=st.booleans(),
-        ),
-        label="kw",
-    )
+@given(argmin_argmax_inputs())
+def test_argmin(inputs):
+    x, kw = inputs
     keepdims = kw.get("keepdims", False)
 
     repro_snippet = ph.format_snippet(f"xp.argmin({x!r}, **kw) with {kw = }")
