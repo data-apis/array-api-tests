@@ -19,7 +19,7 @@ from . import dtype_helpers as dh
 from . import shape_helpers as sh
 from . import xps
 from ._array_module import _UndefinedStub
-from ._array_module import bool as bool_dtype
+from ._array_module import bool as bool_dtype    # noqa: F401
 from ._array_module import broadcast_to, eye, full
 from .stubs import category_to_funcs
 from .pytest_helpers import nargs
