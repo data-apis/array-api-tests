@@ -29,29 +29,32 @@ def assert_scalar_in_set(
 
 
 # TODO: Test with signed zeros and NaNs (and ignore them somehow)
-@pytest.mark.unvectorized
-@given(
-    x=hh.arrays(
-        dtype=hh.real_dtypes,
-        shape=hh.shapes(min_dims=1, min_side=1, max_side=50),
-        # argsort needs to be tested on big enough arrays, hence we set `max_side=50`
-        # see https://github.com/data-apis/array-api-tests/issues/389
-        elements={"allow_nan": False},
-    ),
-    data=st.data(),
-)
-def test_argsort(x, data):
+@st.composite
+def sorting_inputs(draw):
+    x = draw(
+        hh.arrays(
+            dtype=hh.real_dtypes,
+            # Exercise larger arrays for stable sorting (issue #389).
+            shape=hh.shapes(min_dims=1, min_side=1, max_side=50),
+            elements={"allow_nan": False},
+        )
+    )
     if dh.is_float_dtype(x.dtype):
         assume(not xp.any(x == -0.0) and not xp.any(x == +0.0))
-
-    kw = data.draw(
+    kw = draw(
         hh.kwargs(
-            axis=st.integers(-x.ndim, x.ndim - 1),
+            axis=hh.single_axis(x.ndim),
             descending=st.booleans(),
             stable=st.booleans(),
-        ),
-        label="kw",
+        )
     )
+    return x, kw
+
+
+@pytest.mark.unvectorized
+@given(sorting_inputs())
+def test_argsort(inputs):
+    x, kw = inputs
 
     repro_snippet = ph.format_snippet(f"xp.argsort({x!r}, **kw) with {kw = }")
     try:
@@ -95,30 +98,11 @@ def test_argsort(x, data):
         ph.add_note(exc, repro_snippet)
         raise
 
-@pytest.mark.unvectorized
-# TODO: Test with signed zeros and NaNs (and ignore them somehow)
-@given(
-    x=hh.arrays(
-        dtype=hh.real_dtypes,
-        shape=hh.shapes(min_dims=1, min_side=1, max_side=50),
-        # sort needs to be tested on big enough arrays, hence we set `max_side=50`
-        # see https://github.com/data-apis/array-api-tests/issues/389
-        elements={"allow_nan": False},
-    ),
-    data=st.data(),
-)
-def test_sort(x, data):
-    if dh.is_float_dtype(x.dtype):
-        assume(not xp.any(x == -0.0) and not xp.any(x == +0.0))
 
-    kw = data.draw(
-        hh.kwargs(
-            axis=st.integers(-x.ndim, x.ndim - 1),
-            descending=st.booleans(),
-            stable=st.booleans(),
-        ),
-        label="kw",
-    )
+@pytest.mark.unvectorized
+@given(sorting_inputs())
+def test_sort(inputs):
+    x, kw = inputs
 
     repro_snippet = ph.format_snippet(f"xp.sort({x!r}, **kw) with {kw = }")
     try:

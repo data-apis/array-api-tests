@@ -13,7 +13,7 @@ from hypothesis.strategies import (SearchStrategy, booleans, composite, floats,
                                    integers, just, lists, none, one_of,
                                    sampled_from, shared, builds, nothing, permutations)
 
-from . import _array_module as xp, api_version
+from . import _array_module as xp
 from . import array_helpers as ah
 from . import dtype_helpers as dh
 from . import shape_helpers as sh
@@ -82,31 +82,27 @@ def from_dtype(dtype, **kwargs) -> SearchStrategy[Scalar]:
         return xps.from_dtype(dtype, **kwargs)
 
 
-@wraps(xps.arrays)
-def arrays_no_scalars(dtype, *args, elements=None, **kwargs) -> SearchStrategy[Array]:
-    """xps.arrays() without the crazy large numbers."""
+@composite
+def arrays_no_scalars(draw, dtype, shape, *, elements=None, **kwargs) -> Array:
+    """Draw an array, keeping zero-dimensional arrays intact."""
     if isinstance(dtype, SearchStrategy):
-        return dtype.flatmap(lambda d: arrays(d, *args, elements=elements, **kwargs))
+        dtype = draw(dtype)
 
     if elements is None:
         elements = from_dtype(dtype)
     elif isinstance(elements, Mapping):
         elements = from_dtype(dtype, **elements)
 
-    return xps.arrays(dtype, *args, elements=elements, **kwargs)
+    return draw(xps.arrays(dtype, shape, elements=elements, **kwargs))
 
 
-def _f(a, flag):
-    return a[()] if a.ndim==0 and flag else a
-
-
-@wraps(xps.arrays)
-def arrays(dtype, *args, elements=None, **kwargs) -> SearchStrategy[Array]:
-    """xps.arrays() without the crazy large numbers. Also draw 0D arrays or numpy scalars.
-
-    Is only relevant for numpy: on all other libraries, array[()] is no-op.
-    """
-    return builds(_f, arrays_no_scalars(dtype, *args, elements=elements, **kwargs), booleans())
+@composite
+def arrays(draw, dtype, shape, **kwargs) -> Array:
+    """Also exercise NumPy scalars by sometimes indexing a 0-D array."""
+    a = draw(arrays_no_scalars(dtype, shape, **kwargs))
+    if a.ndim == 0 and draw(booleans()):
+        return a[()]
+    return a
 
 
 _dtype_categories = [(xp.bool,), dh.uint_dtypes, dh.int_dtypes, dh.real_float_dtypes, dh.complex_dtypes]
@@ -229,19 +225,12 @@ all_int_dtypes = sampled_from(dh.all_int_dtypes)
 int_dtypes = sampled_from(dh.int_dtypes)   # signed ints
 uint_dtypes = sampled_from(dh.uint_dtypes)
 real_dtypes = sampled_from(dh.real_dtypes)
-# Warning: The hypothesis "floating_dtypes" is what we call
-# "real_floating_dtypes"
+# Unlike xps.floating_dtypes(), this includes complex dtypes from 2022.12.
 floating_dtypes = sampled_from(dh.all_float_dtypes)
 real_floating_dtypes = sampled_from(dh.real_float_dtypes)
 numeric_dtypes = sampled_from(dh.numeric_dtypes)
 # Note: this always returns complex dtypes, even if api_version < 2022.12
 complex_dtypes: SearchStrategy[Any] = sampled_from(dh.complex_dtypes) if dh.complex_dtypes else nothing()
-
-def all_floating_dtypes() -> SearchStrategy[DataType]:
-    strat = floating_dtypes
-    if api_version >= "2022.12" and not complex_dtypes.is_empty:
-        strat |= complex_dtypes
-    return strat
 
 
 # shared() allows us to draw either the function or the function name and they
@@ -452,24 +441,8 @@ def invertible_matrices(draw, dtypes=floating_dtypes, stack_shapes=shapes()):
     diag_mask = xp.arange(n) == xp.reshape(xp.arange(n), (n, 1))
     return xp.where(diag_mask, d, xp.zeros_like(d))
 
-# TODO: Better name
-@composite
-def two_broadcastable_shapes(draw):
-    """
-    This will produce two shapes (shape1, shape2) such that shape2 can be
-    broadcast to shape1.
-    """
-    shape1, shape2 = draw(two_mutually_broadcastable_shapes)
-    assume(sh.broadcast_shapes(shape1, shape2) == shape1)
-    return (shape1, shape2)
-
 sizes = integers(0, MAX_ARRAY_SIZE)
 sqrt_sizes = integers(0, SQRT_MAX_ARRAY_SIZE)
-
-numeric_arrays = arrays(
-    dtype=shared(floating_dtypes, key='dtypes'),
-    shape=shared(xps.array_shapes(), key='shapes'),
-)
 
 @composite
 def python_integer_indices(draw, sizes):
@@ -552,25 +525,29 @@ def multiaxis_indices(draw, shapes):
     return tuple(res)
 
 
+def split_pair(pairs):
+    """Return two strategies that draw from the same pair in each example."""
+    pair = shared(pairs)
+    return pair.map(lambda p: p[0]), pair.map(lambda p: p[1])
+
+
+def array_pairs(
+    dtype_pairs: SearchStrategy[Tuple[DataType, DataType]],
+    shape_pairs: SearchStrategy[Tuple[Shape, Shape]],
+) -> Tuple[SearchStrategy[Array], SearchStrategy[Array]]:
+    """Build two array strategies, preserving the order of both input pairs."""
+    dtype1, dtype2 = split_pair(dtype_pairs)
+    shape1, shape2 = split_pair(shape_pairs)
+    return arrays(dtype1, shape1), arrays(dtype2, shape2)
+
+
 def two_mutual_arrays(
     dtypes: Sequence[DataType] = dh.all_dtypes,
     two_shapes: SearchStrategy[Tuple[Shape, Shape]] = two_mutually_broadcastable_shapes,
 ) -> Tuple[SearchStrategy[Array], SearchStrategy[Array]]:
     if not isinstance(dtypes, Sequence):
         raise TypeError(f"{dtypes=} not a sequence")
-    dtypes = [d for d in dtypes if not isinstance(d, _UndefinedStub)]
-    assert len(dtypes) > 0  # sanity check
-    mutual_dtypes = shared(mutually_promotable_dtypes(dtypes=dtypes))
-    mutual_shapes = shared(two_shapes)
-    arrays1 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[0]),
-        shape=mutual_shapes.map(lambda pair: pair[0]),
-    )
-    arrays2 = arrays(
-        dtype=mutual_dtypes.map(lambda pair: pair[1]),
-        shape=mutual_shapes.map(lambda pair: pair[1]),
-    )
-    return arrays1, arrays2
+    return array_pairs(mutually_promotable_dtypes(dtypes=dtypes), two_shapes)
 
 
 @composite
@@ -648,13 +625,31 @@ def specified_kwargs(draw, *keys_values_defaults: KVD):
     return kw
 
 
+def single_axis(ndim: int) -> SearchStrategy[int]:
+    """Draw an axis index in [-ndim, ndim). A 0-D array has no axes."""
+    if ndim == 0:
+        return nothing()
+    return integers(-ndim, ndim - 1)
+
+
 def axes(ndim: int) -> SearchStrategy[Optional[Union[int, Shape]]]:
-    """Generate valid arguments for some axis keywords"""
-    axes_strats = [none()]
-    if ndim != 0:
-        axes_strats.append(integers(-ndim, ndim - 1))
-        axes_strats.append(xps.valid_tuple_axes(ndim))
-    return one_of(axes_strats)
+    """Draw None, a single axis, or a tuple of axes."""
+    if ndim == 0:
+        return none()
+    return one_of(none(), single_axis(ndim), xps.valid_tuple_axes(ndim))
+
+
+@composite
+def reduction_args(draw, ndim: int, *, axis=None, **extra):
+    """Draw call kwargs, normalized axes and effective keepdims for a reduction.
+
+    Pass an axis strategy to restrict the valid axes. Extra keyword strategies
+    (e.g. dtype or ord) are optional in the call, just like axis and keepdims.
+    """
+    if axis is None:
+        axis = axes(ndim)
+    kw = draw(kwargs(axis=axis, keepdims=booleans(), **extra))
+    return kw, sh.normalize_axis(kw.get("axis"), ndim), kw.get("keepdims", False)
 
 
 @contextmanager
