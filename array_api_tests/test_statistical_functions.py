@@ -16,31 +16,32 @@ from ._array_module import _UndefinedStub
 from .typing import DataType
 
 
-@pytest.mark.min_version("2023.12")
-@pytest.mark.unvectorized
-@given(
-    x=hh.arrays(
-        dtype=hh.numeric_dtypes,
-        shape=hh.shapes(min_dims=1)),
-    data=st.data(),
-)
-def test_cumulative_sum(x, data):
+@st.composite
+def cumulative_inputs(draw):
+    x = draw(hh.arrays(dtype=hh.numeric_dtypes, shape=hh.shapes(min_dims=1)))
     axes = hh.single_axis(x.ndim)
     if x.ndim == 1:
         axes = axes | st.none()
-    axis = data.draw(axes, label='axis')
+    axis = draw(axes)
     _axis, = sh.normalize_axis(axis, x.ndim)
-    dtype = data.draw(kwarg_dtypes(x.dtype))
-    include_initial = data.draw(st.booleans(), label="include_initial")
+    dtype = draw(kwarg_dtypes(x.dtype))
+    include_initial = draw(st.booleans())
 
-    kw = data.draw(
+    kw = draw(
         hh.specified_kwargs(
             ("axis", axis, None),
             ("dtype", dtype, None),
             ("include_initial", include_initial, False),
-        ),
-        label="kw",
+        )
     )
+    return x, kw, _axis, dtype, include_initial
+
+
+@pytest.mark.min_version("2023.12")
+@pytest.mark.unvectorized
+@given(cumulative_inputs())
+def test_cumulative_sum(inputs):
+    x, kw, _axis, dtype, include_initial = inputs
 
     repro_snippet = ph.format_snippet(f"xp.cumulative_sum({x!r}, **kw) with {kw = }")
     try:
@@ -99,29 +100,9 @@ def test_cumulative_sum(x, data):
 
 @pytest.mark.min_version("2024.12")
 @pytest.mark.unvectorized
-@given(
-    x=hh.arrays(
-        dtype=hh.numeric_dtypes,
-        shape=hh.shapes(min_dims=1)),
-    data=st.data(),
-)
-def test_cumulative_prod(x, data):
-    axes = hh.single_axis(x.ndim)
-    if x.ndim == 1:
-        axes = axes | st.none()
-    axis = data.draw(axes, label='axis')
-    _axis, = sh.normalize_axis(axis, x.ndim)
-    dtype = data.draw(kwarg_dtypes(x.dtype))
-    include_initial = data.draw(st.booleans(), label="include_initial")
-
-    kw = data.draw(
-        hh.specified_kwargs(
-            ("axis", axis, None),
-            ("dtype", dtype, None),
-            ("include_initial", include_initial, False),
-        ),
-        label="kw",
-    )
+@given(cumulative_inputs())
+def test_cumulative_prod(inputs):
+    x, kw, _axis, dtype, include_initial = inputs
 
     repro_snippet = ph.format_snippet(f"xp.cumulative_prod({x!r}, **kw) with {kw = }")
     try:
