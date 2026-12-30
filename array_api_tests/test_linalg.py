@@ -34,7 +34,8 @@ from .hypothesis_helpers import (arrays, floating_dtypes, all_dtypes,
                                  two_mutually_broadcastable_shapes, split_pair,
                                  mutually_broadcastable_shapes,
                                  SQRT_MAX_ARRAY_SIZE, finite_matrices,
-                                 rtol_shared_matrix_shapes, rtols, reduction_args)
+                                 rtol_shared_matrix_shapes, rtols, reduction_args,
+                                 kwarg_dtypes)
 from . import dtype_helpers as dh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
@@ -923,12 +924,21 @@ def test_tensordot(x1, x2, kw):
 @pytest.mark.xp_extension('linalg')
 @given(
     x=arrays(dtype=numeric_dtypes, shape=matrix_shapes()),
-    # offset may produce an overflow if it is too large. Supporting offsets
-    # that are way larger than the array shape isn't very important.
-    kw=kwargs(offset=integers(-MAX_ARRAY_SIZE, MAX_ARRAY_SIZE),
-              dtype=sampled_from(dh.numeric_dtypes))
+    data=data(),
 )
-def test_trace(x, kw):
+def test_trace(x, data):
+    kw = data.draw(
+        kwargs(
+            # offset may produce an overflow if it is too large. Supporting
+            # offsets that are way larger than the array shape isn't very
+            # important.
+            offset=integers(-MAX_ARRAY_SIZE, MAX_ARRAY_SIZE),
+            # Drawing any numeric dtype could cast e.g. a large float to a
+            # narrow integer dtype, whose result is implementation-defined.
+            dtype=kwarg_dtypes(x.dtype),
+        ),
+        label="kw",
+    )
     res = linalg.trace(x, **kw)
 
     ph.assert_accumulation_dtype(

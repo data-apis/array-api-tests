@@ -1,6 +1,5 @@
 import cmath
 import math
-from typing import Optional
 
 import pytest
 from hypothesis import assume, given
@@ -12,8 +11,6 @@ from . import dtype_helpers as dh
 from . import hypothesis_helpers as hh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
-from ._array_module import _UndefinedStub
-from .typing import DataType
 
 
 @st.composite
@@ -24,7 +21,7 @@ def cumulative_inputs(draw):
         axes = axes | st.none()
     axis = draw(axes)
     _axis, = sh.normalize_axis(axis, x.ndim)
-    dtype = draw(kwarg_dtypes(x.dtype))
+    dtype = draw(hh.kwarg_dtypes(x.dtype))
     include_initial = draw(st.booleans())
 
     kw = draw(
@@ -125,13 +122,6 @@ def test_cumulative_prod(inputs):
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
-
-
-def kwarg_dtypes(dtype: DataType) -> st.SearchStrategy[Optional[DataType]]:
-    dtypes = [d2 for d1, d2 in dh.promotion_table if d1 == dtype]
-    dtypes = [d for d in dtypes if not isinstance(d, _UndefinedStub)]
-    assert len(dtypes) > 0  # sanity check
-    return st.none() | st.sampled_from(dtypes)
 
 
 @pytest.mark.unvectorized
@@ -249,7 +239,7 @@ def _prod_condition_number(elements):
 )
 def test_prod(x, data):
     kw, _axes, keepdims = data.draw(
-        hh.reduction_args(x.ndim, dtype=kwarg_dtypes(x.dtype)), label="reduction"
+        hh.reduction_args(x.ndim, dtype=hh.kwarg_dtypes(x.dtype)), label="reduction"
     )
 
     repro_snippet = ph.format_snippet(f"xp.prod({x!r}, **kw) with {kw = }")
@@ -344,7 +334,7 @@ def _sum_condition_number(elements):
 )
 def test_sum(x, data):
     kw, _axes, keepdims = data.draw(
-        hh.reduction_args(x.ndim, dtype=kwarg_dtypes(x.dtype)), label="reduction"
+        hh.reduction_args(x.ndim, dtype=hh.kwarg_dtypes(x.dtype)), label="reduction"
     )
 
     repro_snippet = ph.format_snippet(f"xp.sum({x!r}, **kw) with {kw = }")

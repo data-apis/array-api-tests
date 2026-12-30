@@ -604,6 +604,21 @@ def kwargs(draw, **kw):
     return result
 
 
+def kwarg_dtypes(dtype: DataType) -> SearchStrategy[Optional[DataType]]:
+    """
+    Strategy for the dtype keyword of sum-like functions (sum, prod, trace,
+    ...) given an input array of dtype ``dtype``.
+
+    Only dtypes that ``dtype`` promotes with are drawn, so that e.g. a
+    floating-point input is never cast to an integer dtype, which is
+    implementation-defined when the values are out of range.
+    """
+    dtypes = [d2 for d1, d2 in dh.promotion_table if d1 == dtype]
+    dtypes = [d for d in dtypes if not isinstance(d, _UndefinedStub)]
+    assert len(dtypes) > 0  # sanity check
+    return none() | sampled_from(dtypes)
+
+
 class KVD(NamedTuple):
     keyword: str
     value: Any
