@@ -676,7 +676,7 @@ def binary_param_assert_against_refimpl(
 
 
 def _convert_scalars_helper(x1, x2):
-    """Convert python scalar to arrays, record the shapes/dtypes of arrays.
+    """Convert a Python scalar to a 0-D array of the other operand's dtype.
 
     For inputs being scalars or arrays, return the dtypes and shapes of array arguments,
     and all arguments converted to arrays.
@@ -687,11 +687,11 @@ def _convert_scalars_helper(x1, x2):
     if dh.is_scalar(x1):
         in_dtypes = [x2.dtype]
         in_shapes = [x2.shape]
-        x1a, x2a = xp.asarray(x1), x2
+        x1a, x2a = xp.asarray(x1, dtype=x2.dtype), x2
     elif dh.is_scalar(x2):
         in_dtypes = [x1.dtype]
         in_shapes = [x1.shape]
-        x1a, x2a = x1, xp.asarray(x2)
+        x1a, x2a = x1, xp.asarray(x2, dtype=x1.dtype)
     else:
         in_dtypes = [x1.dtype, x2.dtype]
         in_shapes = [x1.shape, x2.shape]
@@ -2007,10 +2007,15 @@ reflected_operator_cases = (
 )
 
 
-def assert_reflected_values(method, out, expected):
-    if method == "__rtruediv__" or (method == "__rmul__" and out.dtype in dh.complex_dtypes):
-        # Division may multiply by a reciprocal, and complex multiplication may
-        # fuse operations in a different order when its operands are swapped.
+def assert_operator_values(method, out, expected):
+    # PyTorch's reflected division multiplies by a reciprocal. Its 0-D complex
+    # products can round differently with operands swapped, as can real powers
+    # with a Python scalar exponent instead of a 0-D array.
+    if (
+        method == "__rtruediv__"
+        or (method == "__rmul__" and out.dtype in dh.complex_dtypes)
+        or (method == "__pow__" and out.dtype in dh.real_float_dtypes)
+    ):
         ph.assert_shape(method, out_shape=out.shape, expected=expected.shape)
         tol = 8 * xp.finfo(out.dtype).eps
         error = xp.abs(out - expected)
@@ -2027,22 +2032,23 @@ def assert_reflected_values(method, out, expected):
 )
 @given(data=st.data())
 def test_reflected_scalar_operator(method, func_name, op, dtypes, data):
-    scalar, x = data.draw(
+    x1, x2 = data.draw(
         hh.array_and_py_scalar(dtypes, min_value=1, max_value=3), label="operands"
     )
-    if not dh.is_scalar(scalar):
-        scalar, x = x, scalar
-    if func_name == "subtract" and x.dtype in dh.uint_dtypes:
-        assume(xp.all(x <= scalar))  # unsigned underflow is unspecified
-    op_sym = dh.binary_op_to_symbol[func_to_op[func_name]]
-    repro_snippet = ph.format_snippet(f"{scalar!r} {op_sym} {x!r}  # {method}")
+    in_dtypes, in_shapes, (x1a, x2a) = _convert_scalars_helper(x1, x2)
+    if func_name == "subtract" and x1a.dtype in dh.uint_dtypes:
+        assume(xp.all(x1a >= x2a))  # unsigned underflow is unspecified
+    op_name = func_to_op[func_name]
+    name = method if dh.is_scalar(x1) else op_name
+    op_sym = dh.binary_op_to_symbol[op_name]
+    repro_snippet = ph.format_snippet(f"{x1!r} {op_sym} {x2!r}  # {name}")
     try:
-        out = op(scalar, x)
-        expected = getattr(xp, func_name)(xp.asarray(scalar, dtype=x.dtype), x)
+        out = op(x1, x2)
+        expected = getattr(xp, func_name)(x1a, x2a)
 
-        ph.assert_dtype(method, in_dtype=x.dtype, out_dtype=out.dtype)
-        ph.assert_result_shape(method, in_shapes=[x.shape], out_shape=out.shape)
-        assert_reflected_values(method, out, expected)
+        ph.assert_dtype(name, in_dtype=in_dtypes, out_dtype=out.dtype)
+        ph.assert_result_shape(name, in_shapes=in_shapes, out_shape=out.shape)
+        assert_operator_values(name, out, expected)
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
@@ -2076,7 +2082,7 @@ def test_reflected_array_operator(method, func_name, dtypes, dtype, shapes, data
             method, in_dtype=dtype, out_dtype=out.dtype, expected=expected.dtype
         )
         ph.assert_result_shape(method, in_shapes=[x1.shape, x2.shape], out_shape=out.shape)
-        assert_reflected_values(method, out, expected)
+        assert_operator_values(method, out, expected)
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
