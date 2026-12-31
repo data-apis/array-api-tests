@@ -21,8 +21,6 @@ from . import xps
 from ._array_module import _UndefinedStub
 from ._array_module import bool as bool_dtype    # noqa: F401
 from ._array_module import broadcast_to, eye
-from .stubs import category_to_funcs
-from .pytest_helpers import nargs
 from .typing import Array, DataType, Scalar, Shape
 
 
@@ -231,21 +229,6 @@ numeric_dtypes = sampled_from(dh.numeric_dtypes)
 # Note: this always returns complex dtypes, even if api_version < 2022.12
 complex_dtypes: SearchStrategy[Any] = sampled_from(dh.complex_dtypes) if dh.complex_dtypes else nothing()
 
-
-# shared() allows us to draw either the function or the function name and they
-# will both correspond to the same function.
-
-# TODO: Extend this to all functions, not just elementwise
-elementwise_functions_names = shared(sampled_from([f.__name__ for f in category_to_funcs["elementwise"]]))
-array_functions_names = elementwise_functions_names
-multiarg_array_functions_names = array_functions_names.filter(
-    lambda func_name: nargs(func_name) > 1)
-
-elementwise_function_objects = elementwise_functions_names.map(
-    lambda i: getattr(xp, i))
-array_functions = elementwise_function_objects
-multiarg_array_functions = multiarg_array_functions_names.map(
-    lambda i: getattr(xp, i))
 
 # Limit the total size of an array shape
 MAX_ARRAY_SIZE = int(os.environ.get("ARRAY_API_TESTS_MAX_ARRAY_SIZE", 1024))
