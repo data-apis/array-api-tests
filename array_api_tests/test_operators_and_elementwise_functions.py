@@ -1838,7 +1838,6 @@ def test_reciprocal(x):
         raise
 
 
-@pytest.mark.skip(reason="flaky")
 @pytest.mark.parametrize("ctx", make_binary_params("remainder", dh.real_dtypes))
 @given(data=st.data())
 def test_remainder(ctx, data):
