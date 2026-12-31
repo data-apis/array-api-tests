@@ -51,6 +51,21 @@ kind_to_str: Dict[ParameterKind, str] = {
 }
 
 
+def _required_args(stub_sig: Signature, values=None):
+    """Build the shortest standard call, using placeholders for signature binding."""
+    args = []
+    kwargs = {}
+    for param in stub_sig.parameters.values():
+        if param.default is not Parameter.empty or param.kind in VAR_KINDS:
+            continue
+        value = None if values is None else values[param.name]
+        if param.kind == Parameter.KEYWORD_ONLY:
+            kwargs[param.name] = value
+        else:
+            args.append(value)
+    return args, kwargs
+
+
 def _test_inspectable_func(sig: Signature, stub_sig: Signature):
     params = list(sig.parameters.values())
     stub_params = list(stub_sig.parameters.values())
@@ -60,8 +75,7 @@ def _test_inspectable_func(sig: Signature, stub_sig: Signature):
     ]
     # sanity check
     assert non_kwonly_stub_params == stub_params[: len(non_kwonly_stub_params)]
-    # We're not interested if the array module has additional arguments, so we
-    # only iterate through the arguments listed in the spec.
+    # Implementations may accept additional optional arguments.
     for i, stub_param in enumerate(non_kwonly_stub_params):
         assert (
             len(params) >= i + 1
@@ -93,6 +107,14 @@ def _test_inspectable_func(sig: Signature, stub_sig: Signature):
             f"but should be a {f_stub_kind} "
             f"(or at least a {kind_to_str[ParameterKind.POSITIONAL_OR_KEYWORD]})"
         )
+
+    # A standard argument may have become required, or an implementation
+    # may have added a required parameter of its own.
+    args, kwargs = _required_args(stub_sig)
+    try:
+        sig.bind(*args, **kwargs)
+    except TypeError as e:
+        raise AssertionError(f"{sig} rejects a valid call to {stub_sig}: {e}") from None
 
 
 # We test uninspectable signatures by passing valid, manually-defined arguments
@@ -207,26 +229,27 @@ def _test_uninspectable_func(func_name: str, func: Callable, stub_sig: Signature
         f"doesn't already exist. {uninspectable_msg}"
     )
     for param in params:
-        if param.kind == Parameter.POSITIONAL_ONLY:
-            try:
-                posargs.append(argname_to_arg[param.name])
-            except KeyError:
-                pytest.skip(no_arg_msg.format(param.name))
-        elif param.kind == Parameter.POSITIONAL_OR_KEYWORD:
-            if param.default == Parameter.empty:
-                try:
-                    posorkw_args[param.name] = argname_to_arg[param.name]
-                except KeyError:
-                    pytest.skip(no_arg_msg.format(param.name))
-            else:
-                assert argname_to_arg[param.name]
-                posorkw_args[param.name] = param.default
-        elif param.kind == Parameter.KEYWORD_ONLY:
-            assert param.default != Parameter.empty  # sanity check
-            kwargs[param.name] = param.default
-        else:
-            assert param.kind in VAR_KINDS  # sanity check
+        if param.kind in VAR_KINDS:
             pytest.skip(no_arg_msg.format(param.name))
+        if param.default is Parameter.empty:
+            if param.name not in argname_to_arg:
+                pytest.skip(no_arg_msg.format(param.name))
+            value = argname_to_arg[param.name]
+        else:
+            value = param.default
+
+        if param.kind == Parameter.POSITIONAL_ONLY:
+            posargs.append(value)
+        elif param.kind == Parameter.POSITIONAL_OR_KEYWORD:
+            posorkw_args[param.name] = value
+        else:
+            kwargs[param.name] = value
+
+    # Passing a default explicitly doesn't check that it can be omitted.
+    if any(p.default is not Parameter.empty for p in params):
+        required_args, required_kwargs = _required_args(stub_sig, argname_to_arg)
+        func(*required_args, **required_kwargs)
+
     if len(posorkw_args) == 0:
         func(*posargs, **kwargs)
     else:
