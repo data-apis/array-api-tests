@@ -301,10 +301,10 @@ run.
 
 #### Skipping Dtypes
 
-The test suite will automatically skip testing of inessential dtypes if they
-are not present on the array module namespace, but dtypes can also be skipped
-manually by setting the environment variable `ARRAY_API_TESTS_SKIP_DTYPES` to
-a comma separated list of dtypes to skip. For example
+The `test_has_names` checks report missing dtype names required by the selected
+API version. Tests that generate arrays automatically omit unavailable dtypes.
+To skip specific dtypes in both the name checks and generated tests, set
+`ARRAY_API_TESTS_SKIP_DTYPES` to a comma-separated list. For example
 
 ```
 ARRAY_API_TESTS_SKIP_DTYPES=uint16,uint32,uint64 pytest array_api_tests/
