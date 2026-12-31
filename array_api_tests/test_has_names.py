@@ -12,7 +12,9 @@ from .stubs import (array_attributes, array_methods, category_to_funcs,
 has_name_params = []
 for ext, stubs in extension_to_funcs.items():
     for stub in stubs:
-        has_name_params.append(pytest.param(ext, stub.__name__))
+        has_name_params.append(
+            pytest.param(ext, stub.__name__, marks=pytest.mark.xp_extension(ext))
+        )
 for cat, stubs in category_to_funcs.items():
     for stub in stubs:
         has_name_params.append(pytest.param(cat, stub.__name__))
