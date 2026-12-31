@@ -1,20 +1,16 @@
 import cmath
 import math
-from inspect import getfullargspec
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 from . import _array_module as xp
 from . import dtype_helpers as dh
 from . import shape_helpers as sh
-from . import stubs
 from . import xp as _xp
 from .typing import Array, DataType, Index, Scalar, ScalarType, Shape
 
 __all__ = [
     "add_note",
     "raises",
-    "doesnt_raise",
-    "nargs",
     "fmt_kw",
     "is_pos_zero",
     "is_neg_zero",
@@ -69,27 +65,6 @@ def raises(exceptions, function, message=""):
             )
         raise AssertionError(f"Unexpected exception {e!r} (expected {exceptions})")
     raise AssertionError(message)
-
-
-def doesnt_raise(function, message=""):
-    """
-    The inverse of raises().
-
-    Use doesnt_raise(function) to test that function() doesn't raise any
-    exceptions. Returns the result of calling function.
-    """
-    if not callable(function):
-        raise ValueError("doesnt_raise should take a lambda")
-    try:
-        return function()
-    except Exception as e:
-        if message:
-            raise AssertionError(f"Unexpected exception {e!r}: {message}")
-        raise AssertionError(f"Unexpected exception {e!r}")
-
-
-def nargs(func_name):
-    return len(getfullargspec(stubs.name_to_func[func_name]).args)
 
 
 def fmt_kw(kw: Dict[str, Any]) -> str:

@@ -39,10 +39,10 @@ def draw_n_axis_norm_kwargs(x: Array, data: st.DataObject, *, size_gt_1=False) -
         ),
         label="kwargs",
     )
-    return n, axis, norm, kwargs
+    return n, axis, kwargs
 
 
-def draw_s_axes_norm_kwargs(x: Array, data: st.DataObject, *, size_gt_1=False) -> tuple:
+def draw_s_axes_norm_kwargs(x: Array, data: st.DataObject) -> tuple:
     all_axes = list(range(x.ndim))
     axes = data.draw(
         st.none() | st.lists(st.sampled_from(all_axes), min_size=1, unique=True),
@@ -69,7 +69,7 @@ def draw_s_axes_norm_kwargs(x: Array, data: st.DataObject, *, size_gt_1=False) -
         ),
         label="kwargs",
     )
-    return s, axes, norm, kwargs
+    return s, axes, kwargs
 
 
 def assert_n_axis_shape(
@@ -111,7 +111,7 @@ def assert_s_axes_shape(
 
 @given(x=hh.arrays(dtype=hh.complex_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_fft(x, data):
-    n, axis, norm, kwargs = draw_n_axis_norm_kwargs(x, data)
+    n, axis, kwargs = draw_n_axis_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.fft({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -126,7 +126,7 @@ def test_fft(x, data):
 
 @given(x=hh.arrays(dtype=hh.complex_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_ifft(x, data):
-    n, axis, norm, kwargs = draw_n_axis_norm_kwargs(x, data)
+    n, axis, kwargs = draw_n_axis_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.ifft({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -141,7 +141,7 @@ def test_ifft(x, data):
 
 @given(x=hh.arrays(dtype=hh.complex_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_fftn(x, data):
-    s, axes, norm, kwargs = draw_s_axes_norm_kwargs(x, data)
+    s, axes, kwargs = draw_s_axes_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.fftn({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -156,7 +156,7 @@ def test_fftn(x, data):
 
 @given(x=hh.arrays(dtype=hh.complex_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_ifftn(x, data):
-    s, axes, norm, kwargs = draw_s_axes_norm_kwargs(x, data)
+    s, axes, kwargs = draw_s_axes_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.ifftn({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -171,7 +171,7 @@ def test_ifftn(x, data):
 
 @given(x=hh.arrays(dtype=hh.real_floating_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_rfft(x, data):
-    n, axis, norm, kwargs = draw_n_axis_norm_kwargs(x, data)
+    n, axis, kwargs = draw_n_axis_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.rfft({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -193,7 +193,7 @@ def test_rfft(x, data):
 
 @given(x=hh.arrays(dtype=hh.complex_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_irfft(x, data):
-    n, axis, norm, kwargs = draw_n_axis_norm_kwargs(x, data, size_gt_1=True)
+    n, axis, kwargs = draw_n_axis_norm_kwargs(x, data, size_gt_1=True)
 
     repro_snippet = ph.format_snippet(f"xp.fft.irfft({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -220,7 +220,7 @@ def test_irfft(x, data):
 
 @given(x=hh.arrays(dtype=hh.real_floating_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_rfftn(x, data):
-    s, axes, norm, kwargs = draw_s_axes_norm_kwargs(x, data)
+    s, axes, kwargs = draw_s_axes_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.rfftn({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -251,7 +251,7 @@ def test_rfftn(x, data):
     data=st.data(),
 )
 def test_irfftn(x, data):
-    s, axes, norm, kwargs = draw_s_axes_norm_kwargs(x, data)
+    s, axes, kwargs = draw_s_axes_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.irfftn({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -282,7 +282,7 @@ def test_irfftn(x, data):
 
 @given(x=hh.arrays(dtype=hh.complex_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_hfft(x, data):
-    n, axis, norm, kwargs = draw_n_axis_norm_kwargs(x, data, size_gt_1=True)
+    n, axis, kwargs = draw_n_axis_norm_kwargs(x, data, size_gt_1=True)
 
     repro_snippet = ph.format_snippet(f"xp.fft.hfft({x!r}, **kwargs) with {kwargs = }")
     try:
@@ -309,7 +309,7 @@ def test_hfft(x, data):
 
 @given(x=hh.arrays(dtype=hh.real_floating_dtypes, shape=fft_shapes_strat), data=st.data())
 def test_ihfft(x, data):
-    n, axis, norm, kwargs = draw_n_axis_norm_kwargs(x, data)
+    n, axis, kwargs = draw_n_axis_norm_kwargs(x, data)
 
     repro_snippet = ph.format_snippet(f"xp.fft.ihfft({x!r}, **kwargs) with {kwargs = }")
     try:

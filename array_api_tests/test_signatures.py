@@ -24,7 +24,7 @@ from collections import defaultdict
 from copy import copy
 from inspect import Parameter, Signature, signature
 from types import FunctionType
-from typing import Any, Callable, Dict, Literal, get_args
+from typing import Callable, Dict, Literal
 from warnings import warn
 
 import pytest
@@ -41,7 +41,6 @@ ParameterKind = Literal[
     Parameter.KEYWORD_ONLY,
     Parameter.VAR_KEYWORD,
 ]
-ALL_KINDS = get_args(ParameterKind)
 VAR_KINDS = (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)
 kind_to_str: Dict[ParameterKind, str] = {
     Parameter.POSITIONAL_OR_KEYWORD: "pos or kw argument",
@@ -94,17 +93,6 @@ def _test_inspectable_func(sig: Signature, stub_sig: Signature):
             f"but should be a {f_stub_kind} "
             f"(or at least a {kind_to_str[ParameterKind.POSITIONAL_OR_KEYWORD]})"
         )
-
-
-def make_pretty_func(func_name: str, *args: Any, **kwargs: Any) -> str:
-    f_sig = f"{func_name}("
-    f_sig += ", ".join(str(a) for a in args)
-    if len(kwargs) != 0:
-        if len(args) != 0:
-            f_sig += ", "
-        f_sig += ", ".join(f"{k}={v}" for k, v in kwargs.items())
-    f_sig += ")"
-    return f_sig
 
 
 # We test uninspectable signatures by passing valid, manually-defined arguments

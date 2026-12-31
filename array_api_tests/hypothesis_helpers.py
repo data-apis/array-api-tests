@@ -10,7 +10,7 @@ from typing import Any, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Un
 
 from hypothesis import assume, reject
 from hypothesis.strategies import (SearchStrategy, booleans, composite, floats,
-                                   integers, just, lists, none, one_of,
+                                   integers, lists, none, one_of,
                                    sampled_from, shared, builds, nothing, permutations)
 
 from . import _array_module as xp
@@ -20,9 +20,7 @@ from . import shape_helpers as sh
 from . import xps
 from ._array_module import _UndefinedStub
 from ._array_module import bool as bool_dtype    # noqa: F401
-from ._array_module import broadcast_to, eye, full
-from .stubs import category_to_funcs
-from .pytest_helpers import nargs
+from ._array_module import broadcast_to, eye
 from .typing import Array, DataType, Scalar, Shape
 
 
@@ -223,7 +221,6 @@ all_dtypes = sampled_from(_sorted_dtypes)
 device_dtype_pairs = sampled_from(_device_dtype_pairs)
 all_int_dtypes = sampled_from(dh.all_int_dtypes)
 int_dtypes = sampled_from(dh.int_dtypes)   # signed ints
-uint_dtypes = sampled_from(dh.uint_dtypes)
 real_dtypes = sampled_from(dh.real_dtypes)
 # Unlike xps.floating_dtypes(), this includes complex dtypes from 2022.12.
 floating_dtypes = sampled_from(dh.all_float_dtypes)
@@ -232,21 +229,6 @@ numeric_dtypes = sampled_from(dh.numeric_dtypes)
 # Note: this always returns complex dtypes, even if api_version < 2022.12
 complex_dtypes: SearchStrategy[Any] = sampled_from(dh.complex_dtypes) if dh.complex_dtypes else nothing()
 
-
-# shared() allows us to draw either the function or the function name and they
-# will both correspond to the same function.
-
-# TODO: Extend this to all functions, not just elementwise
-elementwise_functions_names = shared(sampled_from([f.__name__ for f in category_to_funcs["elementwise"]]))
-array_functions_names = elementwise_functions_names
-multiarg_array_functions_names = array_functions_names.filter(
-    lambda func_name: nargs(func_name) > 1)
-
-elementwise_function_objects = elementwise_functions_names.map(
-    lambda i: getattr(xp, i))
-array_functions = elementwise_function_objects
-multiarg_array_functions = multiarg_array_functions_names.map(
-    lambda i: getattr(xp, i))
 
 # Limit the total size of an array shape
 MAX_ARRAY_SIZE = int(os.environ.get("ARRAY_API_TESTS_MAX_ARRAY_SIZE", 1024))
@@ -443,86 +425,6 @@ def invertible_matrices(draw, dtypes=floating_dtypes, stack_shapes=shapes()):
 
 sizes = integers(0, MAX_ARRAY_SIZE)
 sqrt_sizes = integers(0, SQRT_MAX_ARRAY_SIZE)
-
-@composite
-def python_integer_indices(draw, sizes):
-    size = draw(sizes)
-    if size == 0:
-        assume(False)
-    return draw(integers(-size, size - 1))
-
-@composite
-def integer_indices(draw, sizes):
-    # Return either a Python integer or a 0-D array with some integer dtype
-    idx = draw(python_integer_indices(sizes))
-    dtype = draw(int_dtypes | uint_dtypes)
-    m, M = dh.dtype_ranges[dtype]
-    if m <= idx <= M:
-        return draw(one_of(just(idx),
-                           just(full((), idx, dtype=dtype))))
-    return idx
-
-@composite
-def slices(draw, sizes):
-    size = draw(sizes)
-    # The spec does not specify out of bounds behavior.
-    max_step_size = draw(integers(1, max(1, size)))
-    step = draw(one_of(integers(-max_step_size, -1), integers(1, max_step_size), none()))
-    start = draw(one_of(integers(-size, size), none()))
-    if step is None or step > 0:
-        stop = draw(one_of(integers(-size, size)), none())
-    else:
-        stop = draw(one_of(integers(-size - 1, size - 1)), none())
-    s = slice(start, stop, step)
-    l = list(range(size))
-    sliced_list = l[s]
-    if (sliced_list == []
-        and size != 0
-        and start is not None
-        and stop is not None
-        and stop != start
-        ):
-        # The spec does not specify behavior for out-of-bounds slices, except
-        # for the case where stop == start.
-        assume(False)
-    return s
-
-@composite
-def multiaxis_indices(draw, shapes):
-    res = []
-    # Generate tuples no longer than the shape, with indices corresponding to
-    # each dimension.
-    shape = draw(shapes)
-    n_entries = draw(integers(0, len(shape)))
-    # from hypothesis import note
-    # note(f"multiaxis_indices n_entries: {n_entries}")
-
-    k = 0
-    for i in range(n_entries):
-        size = shape[k]
-        idx = draw(one_of(
-            integer_indices(just(size)),
-            slices(just(size)),
-            just(...)))
-        if idx is ... and k >= 0:
-            # If there is an ellipsis, index from the end of the shape
-            k = k - n_entries
-        k += 1
-        res.append(idx)
-    # Sometimes add more entries than necessary to test this.
-
-    # Avoid using 'in', which might do == on an array.
-    res_has_ellipsis = any(i is ... for i in res)
-    if not res_has_ellipsis:
-        if n_entries < len(shape):
-            # The spec requires either an ellipsis or exactly as many indices
-            # as dimensions.
-            assume(False)
-        elif n_entries == len(shape):
-            # note("Adding extra")
-            extra = draw(lists(one_of(integer_indices(sizes), slices(sizes)), min_size=0, max_size=3))
-            res += extra
-    return tuple(res)
 
 
 def split_pair(pairs):

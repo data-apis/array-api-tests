@@ -37,7 +37,6 @@ from . import xp
 from .stubs import category_to_funcs
 
 UnaryCheck = Callable[[float], bool]
-BinaryCheck = Callable[[float, float], bool]
 
 
 def make_strict_eq(v: float) -> UnaryCheck:
@@ -53,15 +52,6 @@ def make_strict_eq(v: float) -> UnaryCheck:
         return i == v
 
     return strict_eq
-
-
-def make_strict_neq(v: float) -> UnaryCheck:
-    strict_eq = make_strict_eq(v)
-
-    def strict_neq(i: float) -> bool:
-        return not strict_eq(i)
-
-    return strict_neq
 
 
 def make_rough_eq(v: float) -> UnaryCheck:
@@ -98,25 +88,11 @@ def make_or(cond1: UnaryCheck, cond2: UnaryCheck) -> UnaryCheck:
     return or_
 
 
-def make_and(cond1: UnaryCheck, cond2: UnaryCheck) -> UnaryCheck:
-    def and_(i: float) -> bool:
-        return cond1(i) and cond2(i)
-
-    return and_
-
-
 def make_not_cond(cond: UnaryCheck) -> UnaryCheck:
     def not_cond(i: float) -> bool:
         return not cond(i)
 
     return not_cond
-
-
-def absify_cond(cond: UnaryCheck) -> UnaryCheck:
-    def abs_cond(i: float) -> bool:
-        return cond(abs(i))
-
-    return abs_cond
 
 
 repr_to_value = {
@@ -686,11 +662,6 @@ r_case_block = re.compile(
     r"(?:.+\n--+)?(?:\.\. versionchanged.*)?"
 )
 r_case = re.compile(r"\s+-\s*(.*)\.")
-
-
-class UnaryCond(Protocol):
-    def __call__(self, i: float) -> bool:
-        ...
 
 
 class UnaryResultCheck(Protocol):
