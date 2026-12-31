@@ -14,7 +14,6 @@ from .typing import DataType, ScalarType
 __all__ = [
     "uint_names",
     "int_names",
-    "all_int_names",
     "real_float_names",
     "real_names",
     "complex_names",
@@ -47,7 +46,6 @@ __all__ = [
     "func_in_dtypes",
     "func_returns_bool",
     "binary_op_to_symbol",
-    "unary_op_to_symbol",
     "inplace_op_to_symbol",
     "op_to_func",
     "fmt_types",
@@ -99,7 +97,6 @@ class EqualityMapping(Mapping):
 
 uint_names = ("uint8", "uint16", "uint32", "uint64")
 int_names = ("int8", "int16", "int32", "int64")
-all_int_names = uint_names + int_names
 real_float_names = ("float32", "float64")
 real_names = uint_names + int_names + real_float_names
 complex_names = ("complex64", "complex128")
@@ -489,8 +486,6 @@ def result_type(*dtypes: DataType):
     return result
 
 
-r_alias = re.compile("[aA]lias")
-
 r_in_dtypes = re.compile(
     r'(?:x(?:1)?: (?:Union\[)?array(?:, (?:int|float|complex|bool))*(?:\])?\s*\n.+?'
     r'(?:x2: (?:Union\[)?array(?:, (?:int|float|complex|bool))*(?:\])?\s*\n.+?)?)?'
@@ -585,13 +580,6 @@ func_returns_bool = {
     "where": False,
     # linalg
     "matmul": False,
-}
-
-
-unary_op_to_symbol = {
-    "__invert__": "~",
-    "__neg__": "-",
-    "__pos__": "+",
 }
 
 
