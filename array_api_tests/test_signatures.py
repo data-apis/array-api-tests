@@ -66,7 +66,8 @@ def _required_args(stub_sig: Signature, values=None):
     return args, kwargs
 
 
-def _test_inspectable_func(sig: Signature, stub_sig: Signature):
+def _test_inspectable_func(sig: Signature, stub_sig: Signature) -> bool:
+    """Check visible parameters and report whether a trial call is needed."""
     params = list(sig.parameters.values())
     stub_params = list(stub_sig.parameters.values())
 
@@ -96,16 +97,21 @@ def _test_inspectable_func(sig: Signature, stub_sig: Signature):
             )
 
     kwonly_stub_params = stub_params[len(non_kwonly_stub_params) :]
+    accepts_kwargs = any(p.kind == Parameter.VAR_KEYWORD for p in params)
+    needs_call = False
     for stub_param in kwonly_stub_params:
-        assert (
-            stub_param.name in sig.parameters.keys()
-        ), f"Argument '{stub_param.name}' missing from signature"
-        param = next(p for p in params if p.name == stub_param.name)
+        param = sig.parameters.get(stub_param.name)
+        if param is None or param.kind == Parameter.VAR_KEYWORD:
+            assert accepts_kwargs, f"Argument '{stub_param.name}' missing from signature"
+            # **kwargs may forward or reject this keyword. Check the rest
+            # of the signature before trying the call.
+            needs_call = True
+            continue
         f_stub_kind = kind_to_str[stub_param.kind]
         assert param.kind in [stub_param.kind, Parameter.POSITIONAL_OR_KEYWORD,], (
             f"{param.name} is a {kind_to_str[param.kind]}, "
             f"but should be a {f_stub_kind} "
-            f"(or at least a {kind_to_str[ParameterKind.POSITIONAL_OR_KEYWORD]})"
+            f"(or at least a {kind_to_str[Parameter.POSITIONAL_OR_KEYWORD]})"
         )
 
     # A standard argument may have become required, or an implementation
@@ -115,10 +121,10 @@ def _test_inspectable_func(sig: Signature, stub_sig: Signature):
         sig.bind(*args, **kwargs)
     except TypeError as e:
         raise AssertionError(f"{sig} rejects a valid call to {stub_sig}: {e}") from None
+    return needs_call
 
 
-# We test uninspectable signatures by passing valid, manually-defined arguments
-# to the signature's function/method.
+# Use sample arguments when inspection alone cannot verify the signature.
 #
 # Arguments which require use of the array module are specified as string
 # expressions to be eval()'d on runtime. This is as opposed to just using the
@@ -205,8 +211,8 @@ def _test_uninspectable_func(func_name: str, func: Callable, stub_sig: Signature
         return
 
     uninspectable_msg = (
-        f"Note {func_name}() is not inspectable so arguments are passed "
-        "manually to test the signature."
+        f"Testing {func_name}() requires a call because its signature "
+        "cannot be fully checked by inspection."
     )
 
     argname_to_arg = copy(func_to_specified_args[func_name])
@@ -285,13 +291,11 @@ def _test_func_signature(func: Callable, stub: FunctionType, is_method=False):
             Parameter.VAR_KEYWORD,
         ]:
             sig = None
-    if sig is None:
+    if sig is None or _test_inspectable_func(sig, stub_sig):
         try:
             _test_uninspectable_func(stub.__name__, func, stub_sig)
         except Exception as e:
             raise e from None  # suppress parent exception for cleaner pytest output
-    else:
-        _test_inspectable_func(sig, stub_sig)
 
 
 @pytest.mark.parametrize(
