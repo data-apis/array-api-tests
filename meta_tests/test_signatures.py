@@ -126,3 +126,74 @@ def test_uninspectable_requires_optional_argument(monkeypatch):
     monkeypatch.setitem(signatures.func_to_specified_args, "reference", {"x": 1})
     with pytest.raises(TypeError, match="missing y"):
         signatures._test_func_signature(opaque, reference)
+
+
+def test_forwarded_keyword(monkeypatch):
+    def reference(x, /, *, axis=None):
+        pass
+
+    calls = []
+
+    def wrapper(x, /, **options):
+        calls.append((x, options))
+
+    monkeypatch.setitem(signatures.func_to_specified_args, "reference", {"x": 1})
+    signatures._test_func_signature(wrapper, reference)
+    assert (1, {}) in calls
+    assert (1, {"axis": None}) in calls
+
+
+def test_rejected_keyword():
+    def reference(*, axis=None):
+        pass
+
+    def wrapper(*, extra=None, **kwargs):
+        if "axis" in kwargs:
+            raise TypeError("unsupported axis")
+
+    with pytest.raises(TypeError, match="unsupported axis"):
+        signatures._test_func_signature(wrapper, reference)
+
+
+@pytest.mark.parametrize(
+    "func, message",
+    [
+        (lambda: None, "missing from signature"),
+        (lambda *, extra, **kw: None, "rejects a valid call"),
+        (lambda other=None, /, **kw: None, "pos-only argument"),
+    ],
+)
+def test_check_visible_parameters_before_calling(func, message):
+    def reference(*, axis=None, other=None):
+        pass
+
+    with pytest.raises(AssertionError, match=message):
+        signatures._test_func_signature(func, reference)
+
+
+def test_keyword_after_varargs():
+    def reference(*items, mode="default"):
+        pass
+
+    calls = []
+
+    def wrapper(*args, **kwargs):
+        calls.append((args, kwargs))
+
+    try:
+        signatures._test_func_signature(wrapper, reference)
+    except pytest.skip.Exception as exc:
+        pytest.fail(f"Expected a call with the keyword: {exc}")
+    assert ((), {}) in calls
+    assert ((), {"mode": "default"}) in calls
+
+
+def test_varargs_alone_still_need_samples():
+    def reference(*items):
+        pass
+
+    def wrapper(*args, **kwargs):
+        pytest.fail("No sample inputs available")
+
+    with pytest.raises(pytest.skip.Exception, match="items"):
+        signatures._test_func_signature(wrapper, reference)
