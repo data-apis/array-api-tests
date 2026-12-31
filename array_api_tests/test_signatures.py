@@ -127,6 +127,7 @@ def _test_inspectable_func(sig: Signature, stub_sig: Signature):
 func_to_specified_args = defaultdict(
     dict,
     {
+        "arange": {"start": 5},
         "permute_dims": {"axes": 0},
         "reshape": {"shape": (1, 5)},
         "broadcast_to": {"shape": (1, 5)},
