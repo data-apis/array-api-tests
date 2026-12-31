@@ -2007,14 +2007,17 @@ reflected_operator_cases = (
 )
 
 
-def assert_operator_values(method, out, expected):
+def assert_operator_result(method, out, expected, in_dtypes, in_shapes):
+    ph.assert_dtype(method, in_dtype=in_dtypes, out_dtype=out.dtype)
+    ph.assert_result_shape(method, in_shapes=in_shapes, out_shape=out.shape)
+
     # PyTorch's reflected division multiplies by a reciprocal. Its 0-D complex
     # products can round differently with operands swapped, as can real powers
     # with a Python scalar exponent instead of a 0-D array.
     if (
         method == "__rtruediv__"
         or (method == "__rmul__" and out.dtype in dh.complex_dtypes)
-        or (method == "__pow__" and out.dtype in dh.real_float_dtypes)
+        or (method == "__pow__" and len(in_dtypes) == 1 and out.dtype in dh.real_float_dtypes)
     ):
         ph.assert_shape(method, out_shape=out.shape, expected=expected.shape)
         tol = 8 * xp.finfo(out.dtype).eps
@@ -2026,66 +2029,54 @@ def assert_operator_values(method, out, expected):
         ph.assert_array_elements(method, out=out, expected=expected)
 
 
-@pytest.mark.parametrize(
+def _check_operator(method, func_name, op, x1, x2):
+    in_dtypes, in_shapes, (x1a, x2a) = _convert_scalars_helper(x1, x2)
+    if func_name == "subtract" and x1a.dtype in dh.uint_dtypes:
+        assume(xp.all(x1a >= x2a))  # unsigned underflow is unspecified
+
+    op_name = func_to_op[func_name]
+    name = method if dh.is_scalar(x1) else op_name
+    expr = f"x1 {dh.binary_op_to_symbol[op_name]} x2"
+    try:
+        expected = getattr(xp, func_name)(x1a, x2a)
+        out = op(x1, x2)
+        assert_operator_result(name, out, expected, in_dtypes, in_shapes)
+
+        # Python does not dispatch to the reflected method for two arrays
+        # of the same type. Exercise it explicitly with the same operands.
+        if len(in_dtypes) == 2:
+            expr = f"x2.{method}(x1)"
+            out = getattr(x2, method)(x1)
+            assert_operator_result(method, out, expected, in_dtypes, in_shapes)
+    except Exception as exc:
+        ph.add_note(exc, ph.format_snippet(f"x1 = {x1!r}\nx2 = {x2!r}\n{expr}"))
+        raise
+
+
+parametrize_operators = pytest.mark.parametrize(
     "method, func_name, op, dtypes",
     [pytest.param(*case, id=case[0]) for case in reflected_operator_cases],
 )
+
+
+@parametrize_operators
 @given(data=st.data())
 def test_reflected_scalar_operator(method, func_name, op, dtypes, data):
     x1, x2 = data.draw(
         hh.array_and_py_scalar(dtypes, min_value=1, max_value=3), label="operands"
     )
-    in_dtypes, in_shapes, (x1a, x2a) = _convert_scalars_helper(x1, x2)
-    if func_name == "subtract" and x1a.dtype in dh.uint_dtypes:
-        assume(xp.all(x1a >= x2a))  # unsigned underflow is unspecified
-    op_name = func_to_op[func_name]
-    name = method if dh.is_scalar(x1) else op_name
-    op_sym = dh.binary_op_to_symbol[op_name]
-    repro_snippet = ph.format_snippet(f"{x1!r} {op_sym} {x2!r}  # {name}")
-    try:
-        out = op(x1, x2)
-        expected = getattr(xp, func_name)(x1a, x2a)
-
-        ph.assert_dtype(name, in_dtype=in_dtypes, out_dtype=out.dtype)
-        ph.assert_result_shape(name, in_shapes=in_shapes, out_shape=out.shape)
-        assert_operator_values(name, out, expected)
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_operator(method, func_name, op, x1, x2)
 
 
-@pytest.mark.parametrize(
-    "method, func_name, dtypes",
-    [
-        pytest.param(method, func_name, dtypes, id=method)
-        for method, func_name, _, dtypes in reflected_operator_cases
-    ],
-)
+@parametrize_operators
 @given(dtype=hh.all_dtypes, shapes=hh.two_mutually_broadcastable_shapes, data=st.data())
-def test_reflected_array_operator(method, func_name, dtypes, dtype, shapes, data):
+def test_reflected_array_operator(method, func_name, op, dtypes, dtype, shapes, data):
     assume(dtype in dtypes)
     # Keep powers and shifts in range, and divisors nonzero.
     elements = {"min_value": 1, "max_value": 3}
     x1 = data.draw(hh.arrays(dtype, shape=shapes[0], elements=elements), label="x1")
     x2 = data.draw(hh.arrays(dtype, shape=shapes[1], elements=elements), label="x2")
-    if func_name == "subtract" and dtype in dh.uint_dtypes:
-        assume(xp.all(x1 >= x2))  # unsigned underflow is unspecified
-    op_name = func_to_op[func_name]
-    repro_snippet = ph.format_snippet(
-        f"x1 = {x1!r}\nx2 = {x2!r}\nx2.{method}(x1)  # x1.{op_name}(x2)"
-    )
-    try:
-        expected = getattr(x1, op_name)(x2)
-        out = getattr(x2, method)(x1)
-
-        ph.assert_dtype(
-            method, in_dtype=dtype, out_dtype=out.dtype, expected=expected.dtype
-        )
-        ph.assert_result_shape(method, in_shapes=[x1.shape, x2.shape], out_shape=out.shape)
-        assert_operator_values(method, out, expected)
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_operator(method, func_name, op, x1, x2)
 
 
 @given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
