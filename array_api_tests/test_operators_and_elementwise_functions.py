@@ -377,7 +377,7 @@ def right_scalar_assert_against_refimpl(
     if left.dtype in dh.complex_dtypes:
         component_filter = copy(filter_)
         filter_ = lambda s: component_filter(s.real) and component_filter(s.imag)
-    if filter_(right):
+    if not filter_(right):
         return  # short-circuit here as there will be nothing to test
     in_stype = dh.get_scalar_type(left.dtype)
     if res_stype is None:
@@ -398,7 +398,7 @@ def right_scalar_assert_against_refimpl(
             expected = refimpl(scalar_l, right)
         except OverflowError:
             continue
-        if left.dtype != xp.bool:
+        if res.dtype != xp.bool:
             if res.dtype in dh.complex_dtypes:
                 if expected.real <= m or expected.real >= M:
                     continue
