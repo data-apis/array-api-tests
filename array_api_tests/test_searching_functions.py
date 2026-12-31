@@ -42,12 +42,8 @@ def test_argmax(inputs):
             "argmax", in_shape=x.shape, out_shape=out.shape, axes=axes, keepdims=keepdims, kw=kw
         )
         scalar_type = dh.get_scalar_type(x.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, axes, out.shape, scalar_type):
             max_i = int(out[out_idx])
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = max(range(len(elements)), key=elements.__getitem__)
             ph.assert_scalar_equals("argmax", type_=int, idx=out_idx, out=max_i,
                                     expected=expected, kw=kw)
@@ -69,12 +65,8 @@ def test_argmin(inputs):
             "argmin", in_shape=x.shape, out_shape=out.shape, axes=axes, keepdims=keepdims, kw=kw
         )
         scalar_type = dh.get_scalar_type(x.dtype)
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, axes, out.shape, scalar_type):
             min_i = int(out[out_idx])
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = min(range(len(elements)), key=elements.__getitem__)
             ph.assert_scalar_equals("argmin", type_=int, idx=out_idx, out=min_i, expected=expected)
     except Exception as exc:
@@ -112,12 +104,8 @@ def test_count_nonzero(x, data):
         )
         scalar_type = dh.get_scalar_type(x.dtype)
 
-        for indices, out_idx in zip(sh.axes_ndindex(x.shape, axes), sh.ndindex(out.shape)):
+        for out_idx, elements in ph.iter_reduction_groups(x, axes, out.shape, scalar_type):
             count = int(out[out_idx])
-            elements = []
-            for idx in indices:
-                s = scalar_type(x[idx])
-                elements.append(s)
             expected = sum(el != 0 for el in elements)
             ph.assert_scalar_equals("count_nonzero", type_=int, idx=out_idx, out=count, expected=expected)
     except Exception as exc:

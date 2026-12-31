@@ -1,5 +1,6 @@
 import cmath
 import math
+import operator
 from itertools import count
 from typing import Iterator, NamedTuple, Union
 
@@ -392,73 +393,36 @@ def test_eye(n_rows, n_cols, kw):
         raise
 
 
-
-@given(x=hh.arrays(dtype=hh.numeric_dtypes, shape=hh.matrix_shapes()), data=st.data())
-def test_tril(x, data):
-    n, m = x.shape[-2:]
-    k = data.draw(
-        st.integers(min_value=-max(n, m, 1), max_value=max(n, m, 1)),
-        label="k",
-    )
-    repro_snippet = ph.format_snippet(f"xp.tril({x!r}, k={k!r})")
+def _check_triangle(name, x, data, keep):
+    limit = max(*x.shape[-2:], 1)
+    k = data.draw(st.integers(-limit, limit), label="k")
+    repro_snippet = ph.format_snippet(f"xp.{name}({x!r}, k={k!r})")
     try:
-        out = xp.tril(x, k=k)
-        ph.assert_dtype("tril", in_dtype=x.dtype, out_dtype=out.dtype)
-        ph.assert_shape("tril", out_shape=out.shape, expected=x.shape)
+        out = getattr(xp, name)(x, k=k)
+        ph.assert_dtype(name, in_dtype=x.dtype, out_dtype=out.dtype)
+        ph.assert_shape(name, out_shape=out.shape, expected=x.shape)
         zero = xp.asarray(0, dtype=out.dtype)
-        expected_elements = [
-                x[idx] if idx[-1] <= idx[-2] + k 
-                else zero
-                for idx in sh.ndindex(x.shape)
+        elements = [
+            x[idx] if keep(idx[-1], idx[-2] + k) else zero
+            for idx in sh.ndindex(x.shape)
         ]
-        if expected_elements:
-            expected = xp.stack(expected_elements)
-        else:
-            # xp.stack does not accept an empty sequence, and the dtype cannot
-            # be inferred when there are no elements, so use out.dtype explicitly.
-            expected = xp.asarray([], dtype=out.dtype)
-        expected = xp.reshape(expected, x.shape)
-        ph.assert_array_elements(
-            "tril",
-            out=out,
-            expected=expected,
-        )
+        # stack requires a nonempty sequence.
+        expected = xp.stack(elements) if elements else xp.asarray([], dtype=out.dtype)
+        ph.assert_array_elements(name, out=out, expected=xp.reshape(expected, x.shape))
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
+
+
+@given(x=hh.arrays(dtype=hh.numeric_dtypes, shape=hh.matrix_shapes()), data=st.data())
+def test_tril(x, data):
+    _check_triangle("tril", x, data, operator.le)
 
 
 @given(x=hh.arrays(dtype=hh.numeric_dtypes, shape=hh.matrix_shapes()), data=st.data())
 def test_triu(x, data):
-    n, m = x.shape[-2:]
-    k = data.draw(
-        st.integers(min_value=-max(n, m, 1), max_value=max(n, m, 1)),
-        label="k",
-    )
-    repro_snippet = ph.format_snippet(f"xp.triu({x!r}, k={k!r})")
-    try:
-        out = xp.triu(x, k=k)
-        ph.assert_dtype("triu", in_dtype=x.dtype, out_dtype=out.dtype)
-        ph.assert_shape("triu", out_shape=out.shape, expected=x.shape)
-        zero = xp.asarray(0, dtype=out.dtype)
-        expected_elements = [
-                x[idx] if idx[-1] >= idx[-2] + k 
-                else zero
-                for idx in sh.ndindex(x.shape)
-        ]
-        if expected_elements:
-            expected = xp.stack(expected_elements)
-        else:
-            expected = xp.asarray([], dtype=out.dtype)
-        expected = xp.reshape(expected, x.shape)
-        ph.assert_array_elements(
-            "triu",
-            out=out,
-            expected=expected,
-        )
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_triangle("triu", x, data, operator.ge)
+
 
 default_unsafe_dtypes = [xp.uint64]
 if dh.default_int == xp.int32:
@@ -473,25 +437,22 @@ default_safe_dtypes: st.SearchStrategy = hh.all_dtypes.filter(
 
 
 @st.composite
-def full_fill_values(draw) -> Union[bool, int, float, complex]:
-    kw = draw(
-        st.shared(hh.kwargs(dtype=st.none() | hh.all_dtypes), key="full_kw")
-    )
-    dtype = kw.get("dtype", None) or draw(default_safe_dtypes)
-    return draw(hh.from_dtype(dtype))
+def full_inputs(draw):
+    kw = draw(hh.kwargs(dtype=st.none() | hh.all_dtypes))
+    dtype = kw.get("dtype")
+    if dtype is None:
+        dtype = draw(default_safe_dtypes)
+    return draw(hh.from_dtype(dtype)), kw
 
 
-@given(
-    shape=hh.shapes(),
-    fill_value=full_fill_values(),
-    kw=st.shared(hh.kwargs(dtype=st.none() | hh.all_dtypes), key="full_kw"),
-)
-def test_full(shape, fill_value, kw):
+@given(shape=hh.shapes(), inputs=full_inputs())
+def test_full(shape, inputs):
+    fill_value, kw = inputs
     repro_snippet = ph.format_snippet(f"xp.full({shape!r}, {fill_value!r}, **kw) with {kw = }")
     try:
         with hh.reject_overflow():
             out = xp.full(shape, fill_value, **kw)
-        if kw.get("dtype", None):
+        if kw.get("dtype") is not None:
             dtype = kw["dtype"]
         elif isinstance(fill_value, bool):
             dtype = xp.bool
@@ -646,31 +607,51 @@ def test_meshgrid(dtype, kw, data):
         raise
 
 
-def make_one(dtype: DataType) -> Scalar:
-    if dtype is None or dh.is_float_dtype(dtype):
-        return 1.0
-    elif dh.is_int_dtype(dtype):
-        return 1
-    else:
-        return True
+def _fill_value(dtype: DataType, value: int) -> Scalar:
+    if dh.is_float_dtype(dtype):
+        return float(value)
+    if dh.is_int_dtype(dtype):
+        return value
+    return bool(value)
+
+
+def _check_fill(name, shape, kw, value):
+    repro_snippet = ph.format_snippet(f"xp.{name}({shape!r}, **kw) with {kw = }")
+    try:
+        out = getattr(xp, name)(shape, **kw)
+        dtype = kw.get("dtype")
+        if dtype is None:
+            ph.assert_default_float(name, out.dtype)
+            dtype = dh.default_float
+        else:
+            ph.assert_kw_dtype(name, kw_dtype=dtype, out_dtype=out.dtype)
+        ph.assert_shape(name, out_shape=out.shape, expected=shape, kw={"shape": shape, **kw})
+        ph.assert_fill(name, fill_value=_fill_value(dtype, value), dtype=dtype, out=out, kw=kw)
+    except Exception as exc:
+        ph.add_note(exc, repro_snippet)
+        raise
+
+
+def _check_fill_like(name, x, kw, value):
+    repro_snippet = ph.format_snippet(f"xp.{name}({x!r}, **kw) with {kw = }")
+    try:
+        out = getattr(xp, name)(x, **kw)
+        dtype = kw.get("dtype")
+        if dtype is None:
+            ph.assert_dtype(name, in_dtype=x.dtype, out_dtype=out.dtype)
+            dtype = x.dtype
+        else:
+            ph.assert_kw_dtype(name, kw_dtype=dtype, out_dtype=out.dtype)
+        ph.assert_shape(name, out_shape=out.shape, expected=x.shape, kw=kw)
+        ph.assert_fill(name, fill_value=_fill_value(dtype, value), dtype=dtype, out=out, kw=kw)
+    except Exception as exc:
+        ph.add_note(exc, repro_snippet)
+        raise
 
 
 @given(hh.shapes(), hh.kwargs(dtype=st.none() | hh.all_dtypes))
 def test_ones(shape, kw):
-    repro_snippet = ph.format_snippet(f"xp.ones({shape!r}, **kw) with {kw = }")
-    try:
-        out = xp.ones(shape, **kw)
-        if kw.get("dtype", None) is None:
-            ph.assert_default_float("ones", out.dtype)
-        else:
-            ph.assert_kw_dtype("ones", kw_dtype=kw["dtype"], out_dtype=out.dtype)
-        ph.assert_shape("ones", out_shape=out.shape, expected=shape,
-                        kw={'shape': shape, **kw})
-        dtype = kw.get("dtype", None) or dh.default_float
-        ph.assert_fill("ones", fill_value=make_one(dtype), dtype=dtype, out=out, kw=kw)
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_fill("ones", shape, kw, 1)
 
 
 @given(
@@ -678,47 +659,12 @@ def test_ones(shape, kw):
     kw=hh.kwargs(dtype=st.none() | hh.all_dtypes),
 )
 def test_ones_like(x, kw):
-    repro_snippet = ph.format_snippet(f"xp.ones_like({x!r}, **kw) with {kw = }")
-    try:
-        out = xp.ones_like(x, **kw)
-        if kw.get("dtype", None) is None:
-            ph.assert_dtype("ones_like", in_dtype=x.dtype, out_dtype=out.dtype)
-        else:
-            ph.assert_kw_dtype("ones_like", kw_dtype=kw["dtype"], out_dtype=out.dtype)
-        ph.assert_shape("ones_like", out_shape=out.shape, expected=x.shape, kw=kw)
-        dtype = kw.get("dtype", None) or x.dtype
-        ph.assert_fill("ones_like", fill_value=make_one(dtype), dtype=dtype,
-                       out=out, kw=kw)
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
-
-
-def make_zero(dtype: DataType) -> Scalar:
-    if dtype is None or dh.is_float_dtype(dtype):
-        return 0.0
-    elif dh.is_int_dtype(dtype):
-        return 0
-    else:
-        return False
+    _check_fill_like("ones_like", x, kw, 1)
 
 
 @given(hh.shapes(), hh.kwargs(dtype=st.none() | hh.all_dtypes))
 def test_zeros(shape, kw):
-    repro_snippet = ph.format_snippet(f"xp.zeros({shape!r}, **kw) with {kw = }")
-    try:
-        out = xp.zeros(shape, **kw)
-        if kw.get("dtype", None) is None:
-            ph.assert_default_float("zeros", out_dtype=out.dtype)
-        else:
-            ph.assert_kw_dtype("zeros", kw_dtype=kw["dtype"], out_dtype=out.dtype)
-        ph.assert_shape("zeros", out_shape=out.shape, expected=shape, kw={'shape': shape, **kw})
-        dtype = kw.get("dtype", None) or dh.default_float
-        ph.assert_fill("zeros", fill_value=make_zero(dtype), dtype=dtype, out=out,
-                       kw=kw)
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_fill("zeros", shape, kw, 0)
 
 
 @given(
@@ -726,18 +672,4 @@ def test_zeros(shape, kw):
     kw=hh.kwargs(dtype=st.none() | hh.all_dtypes),
 )
 def test_zeros_like(x, kw):
-    repro_snippet = ph.format_snippet(f"xp.zeros_like({x!r}, **kw) with {kw = }")
-    try:
-        out = xp.zeros_like(x, **kw)
-        if kw.get("dtype", None) is None:
-            ph.assert_dtype("zeros_like", in_dtype=x.dtype, out_dtype=out.dtype)
-        else:
-            ph.assert_kw_dtype("zeros_like", kw_dtype=kw["dtype"], out_dtype=out.dtype)
-        ph.assert_shape("zeros_like", out_shape=out.shape, expected=x.shape,
-                        kw=kw)
-        dtype = kw.get("dtype", None) or x.dtype
-        ph.assert_fill("zeros_like", fill_value=make_zero(dtype), dtype=dtype,
-                       out=out, kw=kw)
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_fill_like("zeros_like", x, kw, 0)

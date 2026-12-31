@@ -21,12 +21,12 @@ class DLPackDeviceEnum(Enum):
     ONE_API = 14
 
 
-@given(dtype=hh.all_dtypes, data=st.data())
-def test_dlpack_device(dtype, data):
+@given(dtype=hh.all_dtypes)
+def test_dlpack_device(dtype):
     """Test the array object __dlpack_device__ method."""
     # TODO: 1. generate inputs on non-default devices
     x = xp.empty(3, dtype=dtype)
-    device_type, device_id  = x.__dlpack_device__()
+    device_type, device_id = x.__dlpack_device__()
 
     assert DLPackDeviceEnum(int(device_type))
     assert isinstance(device_id, int)
@@ -34,37 +34,22 @@ def test_dlpack_device(dtype, data):
 
 @given(
     x=hh.arrays(dtype=hh.all_dtypes, shape=hh.shapes(min_dims=1, max_side=2)),
-    copy_kw=hh.kwargs(
-        copy=st.booleans() | st.none()
+    kw=hh.kwargs(
+        copy=st.booleans() | st.none(),
+        max_version=st.tuples(st.integers(0, 2), st.just(0)),
+        dl_device=st.just((DLPackDeviceEnum.CPU.value, 0)),
     ),
-    max_version_kw=hh.kwargs(
-        max_version=st.tuples(
-            st.integers(min_value=0, max_value=2),
-            st.integers(min_value=0, max_value=0)
-        )
-    ),
-    dl_device_kw=hh.kwargs(
-        dl_device=st.tuples(  # XXX: the 2023.12 standard only mandates ... kDLCPU ?
-            st.just(DLPackDeviceEnum.CPU.value),
-            st.just(0)
-        )
-    ),
-    data=st.data()
 )
-def test_dunder_dlpack(x, copy_kw, max_version_kw, dl_device_kw, data):
-    repro_snippet = ph.format_snippet(
-        f"x.__dlpack__ with {copy_kw = }, {max_version_kw = } and {dl_device_kw = }"
-    )
+def test_dunder_dlpack(x, kw):
+    repro_snippet = ph.format_snippet(f"x.__dlpack__(**kw) with {kw = }")
 
     try:
-        x.__dlpack__(**copy_kw, **max_version_kw, **dl_device_kw)
+        x.__dlpack__(**kw)
         # apparently, we cannot do anything with the DLPack capsule from python
     except BufferError as exc:
-        copy = copy_kw["copy"] if copy_kw else None
-        dl_device = dl_device_kw["dl_device"] if dl_device_kw else None
-
+        dl_device = kw.get("dl_device")
         cross_device = dl_device is not None and dl_device != x.__dlpack_device__()
-        if copy is False and cross_device:
+        if kw.get("copy") is False and cross_device:
             # a no-copy cross-device transfer must be refused with a BufferError
             return
 
@@ -75,37 +60,29 @@ def test_dunder_dlpack(x, copy_kw, max_version_kw, dl_device_kw, data):
         raise
 
 
-@given(
-    dtype_device_pair=hh.device_dtype_pairs,
-    copy_kw=hh.kwargs(copy=st.booleans()),
-    data=st.data()
-)
-def test_from_dlpack(copy_kw, data, dtype_device_pair):
+@given(dtype_device_pair=hh.device_dtype_pairs, data=st.data())
+def test_from_dlpack(dtype_device_pair, data):
     # TODO: 1. test copy;  2. generate inputs on non-default devices;
     #       3. test for copy=False cross-device transfers
     #       4. test 0D arrays / numpy scalars (the latter do not support dlpack ATM)
     dtype, device = dtype_device_pair
     x = data.draw(hh.arrays(dtype=dtype, shape=hh.shapes(min_dims=1, max_side=2)))
-    copy = copy_kw["copy"] if copy_kw else None
-    # XXX there is no way to tell if a no-copy cross-device transfer is meant to succeed
-    tgt_device = x.device if copy is False else device
-    if  data.draw(st.booleans()):
-        tgt_device_kw = {"device": tgt_device}
-    else:
-        tgt_device_kw = {}
-    tgt_device = tgt_device_kw.get("device")
+    kw = data.draw(hh.kwargs(copy=st.booleans()), label="copy")
+    if data.draw(st.booleans(), label="pass device"):
+        # Avoid cross-device transfers when copying is forbidden.
+        kw["device"] = x.device if kw.get("copy") is False else device
 
     repro_snippet = ph.format_snippet(
-        f"y = from_dlpack({x!r}, **tgt_device_kw, **copy_kw) with {tgt_device_kw=} and {copy_kw=}"
+        f"y = xp.from_dlpack({x!r}, **kw) with {kw = }"
     )
     try:
-        y = xp.from_dlpack(x, **tgt_device_kw, **copy_kw)
+        y = xp.from_dlpack(x, **kw)
 
-        if tgt_device is None:
+        if kw.get("device") is None:
             assert y.device == x.device
             assert xp.all(y == x)
         else:
-            assert y.device == tgt_device
+            assert y.device == kw["device"]
 
     except Exception as exc:
         ph.add_note(exc, repro_snippet)

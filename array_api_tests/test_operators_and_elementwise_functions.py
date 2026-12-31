@@ -19,7 +19,6 @@ from . import dtype_helpers as dh
 from . import hypothesis_helpers as hh
 from . import pytest_helpers as ph
 from . import shape_helpers as sh
-from . import xps
 from .typing import Array, DataType, Param, Scalar, ScalarType, Shape
 
 
@@ -1264,37 +1263,34 @@ def test_divide(ctx, data):
         raise
 
 
-@pytest.mark.parametrize("ctx", make_binary_params("equal", dh.all_dtypes))
-@given(data=st.data())
-def test_equal(ctx, data):
+def _check_comparison(ctx, data, symbol, refimpl):
     left = data.draw(ctx.left_strat, label=ctx.left_sym)
     right = data.draw(ctx.right_strat, label=ctx.right_sym)
 
     repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
     try:
         out = ctx.func(left, right)
-
         binary_param_assert_dtype(ctx, left, right, out, xp.bool)
         binary_param_assert_shape(ctx, left, right, out)
+
         if not ctx.right_is_scalar:
-            # We manually promote the dtypes as incorrect internal type promotion
-            # could lead to false positives. For example
-            #
-            #     >>> xp.equal(
-            #     ...     xp.asarray(1.0, dtype=xp.float32),
-            #     ...     xp.asarray(1.00000001, dtype=xp.float64),
-            #     ... )
-            #
-            # would erroneously be True if float64 downcasted to float32.
+            # Promote only the reference operands. Downcasting float64(1.00000001)
+            # to float32 would incorrectly make it compare equal to float32(1).
             promoted_dtype = dh.promotion_table[left.dtype, right.dtype]
             left = xp.astype(left, promoted_dtype)
             right = xp.astype(right, promoted_dtype)
         binary_param_assert_against_refimpl(
-            ctx, left, right, out, "==", operator.eq, res_stype=bool
+            ctx, left, right, out, symbol, refimpl, res_stype=bool
         )
     except Exception as exc:
         ph.add_note(exc, repro_snippet)
         raise
+
+
+@pytest.mark.parametrize("ctx", make_binary_params("equal", dh.all_dtypes))
+@given(data=st.data())
+def test_equal(ctx, data):
+    _check_comparison(ctx, data, "==", operator.eq)
 
 
 @given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
@@ -1384,51 +1380,13 @@ def test_floor_divide(ctx, data):
 @pytest.mark.parametrize("ctx", make_binary_params("greater", dh.real_dtypes))
 @given(data=st.data())
 def test_greater(ctx, data):
-    left = data.draw(ctx.left_strat, label=ctx.left_sym)
-    right = data.draw(ctx.right_strat, label=ctx.right_sym)
-
-    repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
-    try:
-        out = ctx.func(left, right)
-
-        binary_param_assert_dtype(ctx, left, right, out, xp.bool)
-        binary_param_assert_shape(ctx, left, right, out)
-        if not ctx.right_is_scalar:
-            # See test_equal note
-            promoted_dtype = dh.promotion_table[left.dtype, right.dtype]
-            left = xp.astype(left, promoted_dtype)
-            right = xp.astype(right, promoted_dtype)
-        binary_param_assert_against_refimpl(
-            ctx, left, right, out, ">", operator.gt, res_stype=bool
-        )
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_comparison(ctx, data, ">", operator.gt)
 
 
 @pytest.mark.parametrize("ctx", make_binary_params("greater_equal", dh.real_dtypes))
 @given(data=st.data())
 def test_greater_equal(ctx, data):
-    left = data.draw(ctx.left_strat, label=ctx.left_sym)
-    right = data.draw(ctx.right_strat, label=ctx.right_sym)
-
-    repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
-    try:
-        out = ctx.func(left, right)
-
-        binary_param_assert_dtype(ctx, left, right, out, xp.bool)
-        binary_param_assert_shape(ctx, left, right, out)
-        if not ctx.right_is_scalar:
-            # See test_equal note
-            promoted_dtype = dh.promotion_table[left.dtype, right.dtype]
-            left = xp.astype(left, promoted_dtype)
-            right = xp.astype(right, promoted_dtype)
-        binary_param_assert_against_refimpl(
-            ctx, left, right, out, ">=", operator.ge, res_stype=bool
-        )
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_comparison(ctx, data, ">=", operator.ge)
 
 
 @pytest.mark.min_version("2023.12")
@@ -1510,51 +1468,13 @@ def test_isnan(x):
 @pytest.mark.parametrize("ctx", make_binary_params("less", dh.real_dtypes))
 @given(data=st.data())
 def test_less(ctx, data):
-    left = data.draw(ctx.left_strat, label=ctx.left_sym)
-    right = data.draw(ctx.right_strat, label=ctx.right_sym)
-
-    repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
-    try:
-        out = ctx.func(left, right)
-
-        binary_param_assert_dtype(ctx, left, right, out, xp.bool)
-        binary_param_assert_shape(ctx, left, right, out)
-        if not ctx.right_is_scalar:
-            # See test_equal note
-            promoted_dtype = dh.promotion_table[left.dtype, right.dtype]
-            left = xp.astype(left, promoted_dtype)
-            right = xp.astype(right, promoted_dtype)
-        binary_param_assert_against_refimpl(
-            ctx, left, right, out, "<", operator.lt, res_stype=bool
-        )
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_comparison(ctx, data, "<", operator.lt)
 
 
 @pytest.mark.parametrize("ctx", make_binary_params("less_equal", dh.real_dtypes))
 @given(data=st.data())
 def test_less_equal(ctx, data):
-    left = data.draw(ctx.left_strat, label=ctx.left_sym)
-    right = data.draw(ctx.right_strat, label=ctx.right_sym)
-
-    repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
-    try:
-        out = ctx.func(left, right)
-
-        binary_param_assert_dtype(ctx, left, right, out, xp.bool)
-        binary_param_assert_shape(ctx, left, right, out)
-        if not ctx.right_is_scalar:
-            # See test_equal note
-            promoted_dtype = dh.promotion_table[left.dtype, right.dtype]
-            left = xp.astype(left, promoted_dtype)
-            right = xp.astype(right, promoted_dtype)
-        binary_param_assert_against_refimpl(
-            ctx, left, right, out, "<=", operator.le, res_stype=bool
-        )
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_comparison(ctx, data, "<=", operator.le)
 
 
 @given(hh.arrays(dtype=hh.floating_dtypes, shape=hh.shapes()))
@@ -1809,26 +1729,7 @@ def test_negative(ctx, data):
 @pytest.mark.parametrize("ctx", make_binary_params("not_equal", dh.all_dtypes))
 @given(data=st.data())
 def test_not_equal(ctx, data):
-    left = data.draw(ctx.left_strat, label=ctx.left_sym)
-    right = data.draw(ctx.right_strat, label=ctx.right_sym)
-
-    repro_snippet = ph.format_snippet(f"{ctx.func_name}({left!r}, {right!r})")
-    try:
-        out = ctx.func(left, right)
-
-        binary_param_assert_dtype(ctx, left, right, out, xp.bool)
-        binary_param_assert_shape(ctx, left, right, out)
-        if not ctx.right_is_scalar:
-            # See test_equal note
-            promoted_dtype = dh.promotion_table[left.dtype, right.dtype]
-            left = xp.astype(left, promoted_dtype)
-            right = xp.astype(right, promoted_dtype)
-        binary_param_assert_against_refimpl(
-            ctx, left, right, out, "!=", operator.ne, res_stype=bool
-        )
-    except Exception as exc:
-        ph.add_note(exc, repro_snippet)
-        raise
+    _check_comparison(ctx, data, "!=", operator.ne)
 
 
 @pytest.mark.min_version("2024.12")
@@ -2175,7 +2076,7 @@ def test_tanh(x):
         ph.add_note(exc, repro_snippet)
         raise
 
-@given(hh.arrays(dtype=hh.real_dtypes, shape=xps.array_shapes()))
+@given(hh.arrays(dtype=hh.real_dtypes, shape=hh.shapes()))
 def test_trunc(x):
     repro_snippet = ph.format_snippet(f"xp.trunc({x!r})")
     try:

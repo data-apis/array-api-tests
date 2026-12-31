@@ -1,14 +1,14 @@
 import cmath
 import math
 from inspect import getfullargspec
-from typing import Any, Dict, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 from . import _array_module as xp
 from . import dtype_helpers as dh
 from . import shape_helpers as sh
 from . import stubs
 from . import xp as _xp
-from .typing import Array, DataType, Scalar, ScalarType, Shape
+from .typing import Array, DataType, Index, Scalar, ScalarType, Shape
 
 __all__ = [
     "add_note",
@@ -27,6 +27,7 @@ __all__ = [
     "assert_shape",
     "assert_result_shape",
     "assert_keepdimable_shape",
+    "iter_reduction_groups",
     "assert_0d_equals",
     "assert_fill",
     "assert_array_elements",
@@ -350,6 +351,18 @@ def assert_result_shape(
         f_sig += f", {fmt_kw(kw)}"
     msg = f"{repr_name}={out_shape}, but should be {expected} [{func_name}({f_sig})]"
     assert out_shape == expected, msg
+
+
+def iter_reduction_groups(
+    x: Array, axes: Tuple[int, ...], out_shape: Shape, scalar_type: ScalarType
+) -> Iterator[Tuple[Index, List[Scalar]]]:
+    """Yield each output index and the Python values reduced at that index.
+
+    Use the checked output shape to account for keepdims. The caller chooses
+    the scalar type because accumulations may promote the input dtype.
+    """
+    for indices, out_idx in zip(sh.axes_ndindex(x.shape, axes), sh.ndindex(out_shape)):
+        yield out_idx, [scalar_type(x[idx]) for idx in indices]
 
 
 def assert_keepdimable_shape(

@@ -82,13 +82,8 @@ def test_take_along_axis(x, data):
     # TODO
     # 3. different dtypes for indices
     # 4. "broadcast-compatible" indices
-    axis = data.draw(hh.single_axis(x.ndim) | st.none(), label="axis")
-    if axis is None:
-        axis_kw = {}
-        n_axis = x.ndim - 1
-    else:
-        axis_kw = {"axis": axis}
-        n_axis = axis + x.ndim if axis < 0 else axis
+    kw = data.draw(hh.kwargs(axis=hh.single_axis(x.ndim)), label="kw")
+    n_axis, = sh.normalize_axis(kw.get("axis", -1), x.ndim)
 
     new_len = data.draw(st.integers(0, 2*x.shape[n_axis]), label="new_len")
     idx_shape = x.shape[:n_axis] + (new_len,) + x.shape[n_axis+1:]
@@ -103,21 +98,17 @@ def test_take_along_axis(x, data):
     note(f"{indices=}  {idx_shape=}")
 
     repro_snippet = ph.format_snippet(
-        f"xp.take_along_axis({x!r}, {indices!r}, **axis_kw) with {axis_kw = }"
+        f"xp.take_along_axis({x!r}, {indices!r}, **kw) with {kw = }"
     )
     try:
-        out = xp.take_along_axis(x, indices, **axis_kw)
+        out = xp.take_along_axis(x, indices, **kw)
 
         ph.assert_dtype("take_along_axis", in_dtype=x.dtype, out_dtype=out.dtype)
         ph.assert_shape(
             "take_along_axis",
             out_shape=out.shape,
-            expected=x.shape[:n_axis] + (new_len,) + x.shape[n_axis+1:],
-            kw=dict(
-                x=x,
-                indices=indices,
-                axis=axis,
-            ),
+            expected=idx_shape,
+            kw=dict(x=x, indices=indices, **kw),
         )
 
         # value test: notation is from `np.take_along_axis` docstring
