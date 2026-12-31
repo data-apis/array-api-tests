@@ -1071,15 +1071,19 @@ def test_clip(x, data):
     # Note1: min > max is undefined (but allow nans)
     assume(min is None or max is None or not xp.any(ah.less(xp.asarray(max, dtype=x.dtype), xp.asarray(min, dtype=x.dtype))))
 
-    kw = data.draw(
-        hh.specified_kwargs(
-            ("min", min, None),
-            ("max", max, None)),
-        label="kwargs")
+    args, kwargs = data.draw(
+        hh.specified_args_and_kwargs(
+            hh.KVD("min", min, None),
+            hh.KVD("max", max, None),
+        ),
+        label="clip arguments",
+    )
 
-    repro_snippet = ph.format_snippet(f"xp.clip({x!r}, **kw) with {kw = }")
+    repro_snippet = ph.format_snippet(
+        f"xp.clip({x!r}, *args, **kwargs) with {args = } and {kwargs = }"
+    )
     try:
-        out = xp.clip(x, **kw)
+        out = xp.clip(x, *args, **kwargs)
 
         # min and max do not participate in type promotion
         ph.assert_dtype("clip", in_dtype=x.dtype, out_dtype=out.dtype)
