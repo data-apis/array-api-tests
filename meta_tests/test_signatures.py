@@ -2,7 +2,8 @@ from inspect import Parameter, Signature, signature
 
 import pytest
 
-from array_api_tests .test_signatures import _test_inspectable_func
+from array_api_tests import test_signatures as signatures
+from array_api_tests.test_signatures import _test_inspectable_func
 
 
 def stub(foo, /, bar=None, *, baz=None):
@@ -18,23 +19,23 @@ stub_sig = signature(stub)
         Signature(
             [
                 Parameter("foo", Parameter.POSITIONAL_ONLY),
-                Parameter("bar", Parameter.POSITIONAL_OR_KEYWORD),
-                Parameter("baz", Parameter.KEYWORD_ONLY),
+                Parameter("bar", Parameter.POSITIONAL_OR_KEYWORD, default=None),
+                Parameter("baz", Parameter.KEYWORD_ONLY, default=None),
             ]
         ),
         Signature(
             [
                 Parameter("foo", Parameter.POSITIONAL_ONLY),
-                Parameter("bar", Parameter.POSITIONAL_OR_KEYWORD),
-                Parameter("baz", Parameter.POSITIONAL_OR_KEYWORD),
+                Parameter("bar", Parameter.POSITIONAL_OR_KEYWORD, default=None),
+                Parameter("baz", Parameter.POSITIONAL_OR_KEYWORD, default=None),
             ]
         ),
         Signature(
             [
                 Parameter("foo", Parameter.POSITIONAL_ONLY),
-                Parameter("bar", Parameter.POSITIONAL_OR_KEYWORD),
-                Parameter("qux", Parameter.KEYWORD_ONLY),
-                Parameter("baz", Parameter.KEYWORD_ONLY),
+                Parameter("bar", Parameter.POSITIONAL_OR_KEYWORD, default=None),
+                Parameter("qux", Parameter.KEYWORD_ONLY, default=None),
+                Parameter("baz", Parameter.KEYWORD_ONLY, default=None),
             ]
         ),
     ],
@@ -49,15 +50,15 @@ def test_good_sig_passes(sig):
         Signature(
             [
                 Parameter("foo", Parameter.POSITIONAL_ONLY),
-                Parameter("bar", Parameter.POSITIONAL_ONLY),
-                Parameter("baz", Parameter.KEYWORD_ONLY),
+                Parameter("bar", Parameter.POSITIONAL_ONLY, default=None),
+                Parameter("baz", Parameter.KEYWORD_ONLY, default=None),
             ]
         ),
         Signature(
             [
                 Parameter("foo", Parameter.POSITIONAL_ONLY),
-                Parameter("bar", Parameter.KEYWORD_ONLY),
-                Parameter("baz", Parameter.KEYWORD_ONLY),
+                Parameter("bar", Parameter.KEYWORD_ONLY, default=None),
+                Parameter("baz", Parameter.KEYWORD_ONLY, default=None),
             ]
         ),
     ],
@@ -65,3 +66,63 @@ def test_good_sig_passes(sig):
 def test_raises_on_bad_sig(sig):
     with pytest.raises(AssertionError):
         _test_inspectable_func(sig, stub_sig)
+
+
+@pytest.mark.parametrize(
+    "func, reference",
+    [
+        (lambda x, y: None, lambda x, y=None: None),
+        (lambda x, *, y: None, lambda x, *, y=None: None),
+        (lambda x, y: None, lambda x: None),
+        (lambda x, *, y: None, lambda x: None),
+    ],
+    ids=["positional", "keyword", "extra-positional", "extra-keyword"],
+)
+def test_rejects_additional_required_arguments(func, reference):
+    with pytest.raises(AssertionError, match="rejects a valid call"):
+        _test_inspectable_func(signature(func), signature(reference))
+
+
+def test_allows_optional_extensions():
+    def func(x, bar=0, *args, baz=None, **kwargs):
+        pass
+
+    _test_inspectable_func(signature(func), stub_sig)
+
+
+@pytest.mark.parametrize("generic", [True, False], ids=["generic", "unavailable"])
+def test_uninspectable_defaults(monkeypatch, generic):
+    def reference(x, /, y=None, *, z=None):
+        pass
+
+    calls = []
+
+    def opaque(*args, **kwargs):
+        calls.append((args, kwargs))
+
+    if not generic:
+        def get_signature(func):
+            if func is opaque:
+                raise ValueError("no signature available")
+            return signature(func)
+
+        monkeypatch.setattr(signatures, "signature", get_signature)
+
+    monkeypatch.setitem(signatures.func_to_specified_args, "reference", {"x": 1})
+    signatures._test_func_signature(opaque, reference)
+    assert ((1,), {}) in calls
+    assert ((1, None), {"z": None}) in calls
+    assert ((1,), {"y": None, "z": None}) in calls
+
+
+def test_uninspectable_requires_optional_argument(monkeypatch):
+    def reference(x, /, *, y=None):
+        pass
+
+    def opaque(*args, **kwargs):
+        if "y" not in kwargs:
+            raise TypeError("missing y")
+
+    monkeypatch.setitem(signatures.func_to_specified_args, "reference", {"x": 1})
+    with pytest.raises(TypeError, match="missing y"):
+        signatures._test_func_signature(opaque, reference)

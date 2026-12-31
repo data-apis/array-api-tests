@@ -225,6 +225,30 @@ def test_specified_kwargs():
     assert any("d" in kw.keys() and kw["d"] is xp.float64 for kw in results)
 
 
+def test_specified_args_and_kwargs():
+    calls = hh.specified_args_and_kwargs(
+        hh.KVD("lower", None, None), hh.KVD("upper", 3, None)
+    )
+    for expected in [
+        ((), {"upper": 3}),
+        ((), {"lower": None, "upper": 3}),
+        ((None,), {"upper": 3}),
+        ((None, 3), {}),
+    ]:
+        find(calls, lambda call: call == expected)
+
+    @given(calls)
+    def check(call):
+        args, kwargs = call
+
+        def bounds(lower=None, upper=None):
+            return lower, upper
+
+        assert bounds(*args, **kwargs) == (None, 3)
+
+    check()
+
+
 @given(finite=st.booleans(), dtype=xps.floating_dtypes(), data=st.data())
 def test_symmetric_matrices(finite, dtype, data):
     m = data.draw(hh.symmetric_matrices(st.just(dtype), finite=finite), label="m")

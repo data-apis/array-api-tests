@@ -542,6 +542,19 @@ def specified_kwargs(draw, *keys_values_defaults: KVD):
     return kw
 
 
+@composite
+def specified_args_and_kwargs(draw, *items: KVD):
+    """Draw positional-or-keyword arguments supplied in signature order.
+
+    Pass a prefix positionally, then draw the remaining keywords with
+    specified_kwargs so defaults can be omitted without shifting arguments.
+    """
+    n = draw(integers(0, len(items)))
+    args = tuple(value for _, value, _ in items[:n])
+    kwargs = draw(specified_kwargs(*items[n:]))
+    return args, kwargs
+
+
 def single_axis(ndim: int) -> SearchStrategy[int]:
     """Draw an axis index in [-ndim, ndim). A 0-D array has no axes."""
     if ndim == 0:
