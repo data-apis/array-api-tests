@@ -235,7 +235,12 @@ def _test_uninspectable_func(func_name: str, func: Callable, stub_sig: Signature
         "the latest version of array-api-tests, then open an issue if one "
         f"doesn't already exist. {uninspectable_msg}"
     )
+    # Omit *args when testing other parameters. For a purely variadic
+    # stub, an empty call may be invalid and would test no arguments.
+    has_fixed_params = any(p.kind not in VAR_KINDS for p in params)
     for param in params:
+        if param.kind == Parameter.VAR_POSITIONAL and has_fixed_params:
+            continue
         if param.kind in VAR_KINDS:
             pytest.skip(no_arg_msg.format(param.name))
         if param.default is Parameter.empty:

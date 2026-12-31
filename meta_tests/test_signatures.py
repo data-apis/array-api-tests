@@ -169,3 +169,31 @@ def test_check_visible_parameters_before_calling(func, message):
 
     with pytest.raises(AssertionError, match=message):
         signatures._test_func_signature(func, reference)
+
+
+def test_keyword_after_varargs():
+    def reference(*items, mode="default"):
+        pass
+
+    calls = []
+
+    def wrapper(*args, **kwargs):
+        calls.append((args, kwargs))
+
+    try:
+        signatures._test_func_signature(wrapper, reference)
+    except pytest.skip.Exception as exc:
+        pytest.fail(f"Expected a call with the keyword: {exc}")
+    assert ((), {}) in calls
+    assert ((), {"mode": "default"}) in calls
+
+
+def test_varargs_alone_still_need_samples():
+    def reference(*items):
+        pass
+
+    def wrapper(*args, **kwargs):
+        pytest.fail("No sample inputs available")
+
+    with pytest.raises(pytest.skip.Exception, match="items"):
+        signatures._test_func_signature(wrapper, reference)
