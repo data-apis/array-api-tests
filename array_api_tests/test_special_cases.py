@@ -1571,6 +1571,41 @@ def test_empty_arrays(func_name, expected):  # TODO: parse docstrings to get exp
         assert out == expected, msg
 
 
+@pytest.mark.parametrize("func_name", ["std", "var"])
+@given(
+    x=hh.arrays(
+        dtype=hh.real_floating_dtypes,
+        shape=hh.shapes(min_side=1),
+        elements={"allow_nan": False},
+    ),
+    data=st.data(),
+)
+def test_no_degrees_of_freedom(func_name, x, data):
+    # If M - correction <= 0, where M is the number of elements over which the
+    # statistic is computed, the result must be NaN.
+    func = getattr(xp, func_name)
+    kw, _axes, keepdims = data.draw(
+        hh.reduction_args(x.ndim, axis=hh.axes(x.ndim).filter(lambda a: a != ())),
+        label="reduction",
+    )
+    M = math.prod(x.shape[i] for i in _axes)
+    correction = data.draw(
+        st.integers(M, M + 2) | st.floats(M, M + 2, **hh.finite),
+        label="correction",
+    )
+
+    out = func(x, correction=correction, **kw)
+
+    ph.assert_keepdimable_shape(
+        func_name, in_shape=x.shape, out_shape=out.shape, axes=_axes,
+        keepdims=keepdims, kw=kw
+    )  # sanity check
+    assert xp.all(xp.isnan(out)), (
+        f"{out=!r}, but should be NaN everywhere since M - correction <= 0 "
+        f"({M=}, {correction=}) [{func_name}()]"
+    )
+
+
 @pytest.mark.parametrize(
     "func_name", [f.__name__ for f in category_to_funcs["statistical"]
                   if f.__name__ not in ['cumulative_sum', 'cumulative_prod']]
