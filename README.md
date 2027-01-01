@@ -165,6 +165,9 @@ is an implementation of the array API that uses NumPy under the hood.
 We recommend pinning against a [release tag](https://github.com/data-apis/array-api-tests/releases)
 when running on CI.
 
+There are no releases on PyPI or elsewhere, thus the recommendation to pin the
+commit hash corresposponding to the relase tag.
+
 We use [calender versioning](https://calver.org/) for the releases. You should
 expect that any version may be "breaking" compared to the previous one, in that
 new tests (or improvements to existing tests) may cause a previously passing
@@ -223,16 +226,11 @@ array_api_tests/test_add[__iadd__(x, s)]
 array_api_tests/test_set_functions.py
 ```
 
+
+#### A sample CI workflow
+
 Here is an example GitHub Actions workflow file, where the xfails are stored
 in `array-api-tests.xfails.txt` in the base of the `your-array-library` repo.
-
-If you want, you can use `-o xfail_strict=True`, which causes XPASS tests (XFAIL
-tests that actually pass) to fail the test suite. However, be aware that
-XFAILures can be flaky (see below, so this may not be a good idea unless you
-use some other mitigation of such flakyness).
-
-If you don't want this behavior, you can remove it, or use `--skips-file`
-instead of `--xfails-file`.
 
 ```yaml
 # ./.github/workflows/array_api.yml
@@ -241,7 +239,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.8', '3.9', '3.10', '3.11']
+        python-version: ['3.12', '3.14', '3.15']
 
     steps:
     - name: Checkout <your array library>
@@ -253,6 +251,7 @@ jobs:
       uses: actions/checkout@v3
       with:
         repository: data-apis/array-api-tests
+        ref: ef5b39f1190d54dca0d9a12646033d2d123afdd5  # 2026.09.08
         submodules: 'true'
         path: array-api-tests
 
@@ -262,8 +261,17 @@ jobs:
       run: |
         export PYTHONPATH="${GITHUB_WORKSPACE}/your-array-library"
         cd ${GITHUB_WORKSPACE}/array-api-tests
-        pytest -v -rxXfE --ci --xfails-file ${GITHUB_WORKSPACE}/your-array-library/array-api-tests-xfails.txt array_api_tests/
+        pytest -v -rxXfE --xfails-file ${GITHUB_WORKSPACE}/your-array-library/array-api-tests-xfails.txt array_api_tests/
 ```
+
+If you want, you can use `-o xfail_strict=True`, which causes XPASS tests (XFAIL
+tests that actually pass) to fail the test suite. However, be aware that
+XFAILures can be flaky (see below, so this may not be a good idea unless you
+use some other mitigation of such flakyness).
+
+If you don't want this behavior, you can remove it, or use `--skips-file`
+instead of `--xfails-file`.
+
 
 > **Warning**
 >
